@@ -55,17 +55,22 @@ function readPatch(rgba: Uint8ClampedArray): Patch {
   return { level: at(0.5), spread: at(0.9) - at(0.1), colour: [middle(rgb[0]), middle(rgb[1]), middle(rgb[2])] };
 }
 
-/** Reads the wall from small patches beside the head. Busy patches (hair, windows, other people) are ignored. */
-export function readBackdrop(patches: Uint8ClampedArray[]): Backdrop | null {
-  if (!patches.length) return null;
-  const read = patches.map(readPatch);
-  const calm = read.filter((p) => p.level > 0.08 && p.spread < 0.12 + 0.12 * p.level);
-  const use = calm.length ? calm : read;
-  const best = use.reduce((a, b) => (b.spread < a.spread ? b : a));
-  const levels = use.map((p) => p.level);
-  const level = levels.reduce((a, b) => a + b, 0) / levels.length;
-  const agree = Math.max(...levels) - Math.min(...levels) < 0.35 * level;
-  return { level, colour: best.colour, plain: calm.length > 0 && agree };
+/**
+ * Reads the wall from small patches on each side of the head. Busy patches (hair, windows, other people)
+ * are ignored. A student casts a shadow on one side, so the brighter side is the one that shows
+ * how the photo was exposed.
+ */
+export function readBackdrop(sides: Uint8ClampedArray[][]): Backdrop | null {
+  const read = sides.map((patches) => patches.map(readPatch)).filter((p) => p.length);
+  if (!read.length) return null;
+  const isCalm = (p: Patch) => p.level > 0.08 && p.spread < 0.12 + 0.12 * p.level;
+  const calm = read.map((p) => p.filter(isCalm)).filter((p) => p.length);
+  const mean = (p: Patch[]) => p.reduce((s, q) => s + q.level, 0) / p.length;
+  const lit = (calm.length ? calm : read).reduce((a, b) => (mean(b) > mean(a) ? b : a));
+  const clearest = lit.reduce((a, b) => (b.spread < a.spread ? b : a));
+  const levels = lit.map((p) => p.level);
+  const agree = Math.max(...levels) - Math.min(...levels) < 0.35 * mean(lit);
+  return { level: mean(lit), colour: clearest.colour, plain: calm.length > 0 && agree };
 }
 
 /** Limits keep the change to what a camera exposure step would do. */
@@ -110,7 +115,7 @@ export function evenGains(backdrops: (Backdrop | null)[]): number[] {
 }
 
 const SAME_TINT = 0.035;
-function tint([r, g, b]: [number, number, number]) {
+export function tint([r, g, b]: [number, number, number]) {
   const sum = r + g + b || 1;
   return { r: r / sum, g: g / sum };
 }

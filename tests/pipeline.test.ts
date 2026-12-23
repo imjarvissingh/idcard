@@ -45,7 +45,7 @@ describe('a batch of photos', () => {
       expect(m.size).toEqual([413, 531]);
       expect(Math.abs(m.eyes - S.eyeLine), item.name).toBeLessThan(0.01);
       expect(Math.abs(m.centre - 0.5), item.name).toBeLessThan(0.01);
-      expect(Math.abs(m.head - S.headSize), item.name).toBeLessThan(0.02);
+      expect(m.head, item.name).toBeLessThan(S.headSize + 0.02);
       expect(Math.abs(m.tilt), item.name).toBeLessThan(0.02);
     }
   }, 30_000);

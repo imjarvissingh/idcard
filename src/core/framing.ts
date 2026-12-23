@@ -6,6 +6,11 @@ const rotate = (x: number, y: number, a: number): Point => ({
   y: x * Math.sin(a) + y * Math.cos(a),
 });
 
+/** Wall kept above the hair, as a share of card height. */
+export const HAIR_MARGIN = 0.02;
+/** Beyond this the face would look too small beside the others. */
+export const MAX_ZOOM_OUT = 1.2;
+
 export const cropHeight = (crop: Crop, s: CardSettings) => {
   const out = outputSize(s);
   return (crop.width * out.height) / out.width;
@@ -26,7 +31,12 @@ export function toPhoto(p: Point, crop: Crop, s: CardSettings): Point {
 /** Places the card frame so the head size, eye line, centring and tilt are the same for every student. */
 export function frameFace(face: Face, s: CardSettings): Crop {
   const out = outputSize(s);
-  const height = face.headHeight / s.headSize;
+  let height = face.headHeight / s.headSize;
+  // Tall hair needs more room. Zooming out about the eyes keeps the eye line the same for everyone.
+  if (face.hairAbove) {
+    const needed = face.hairAbove / Math.max(0.1, s.eyeLine - HAIR_MARGIN);
+    height = Math.max(height, Math.min(needed, height * MAX_ZOOM_OUT));
+  }
   const width = (height * out.width) / out.height;
   const angle = s.straighten ? face.tilt : 0;
 

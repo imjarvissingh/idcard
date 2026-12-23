@@ -1,5 +1,5 @@
 import { cropHeight, toPhoto } from './framing';
-import { applyCurve, gainCurve } from './pixels';
+import { applyCurve, gainCurve, linearLight, tint } from './pixels';
 import { outputSize } from './settings';
 import type { CanvasFactory, CardSettings, Crop, Photo } from './types';
 
@@ -37,6 +37,45 @@ function shrink(photo: Photo, o: RenderOptions, scale: number, canvas: CanvasFac
   return { image: c, x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
+/**
+ * When the photo ends above the head, the wall is carried on upwards in the shades it has along the top edge,
+ * so no seam shows. Anything along the edge that isn't wall, such as hair, is skipped.
+ */
+function wallAbove(photo: Photo, o: RenderOptions, canvas: CanvasFactory): OffscreenCanvas | null {
+  if (![0, 1].some((x) => toPhoto({ x, y: 0 }, o.crop, o.settings).y < 0)) return null;
+  const cells = 24;
+  const strip = Math.max(2, Math.round(photo.height * 0.008));
+  const c = canvas(cells * 3, 1);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo.source, 0, 0, photo.width, strip, cells, 0, cells, 1);
+  const data = ctx.getImageData(0, 0, c.width, 1);
+  const px = data.data;
+  const wall = tint(o.fill);
+  const level = linearLight(...o.fill);
+  const isWall = (n: number) => {
+    const rgb: [number, number, number] = [px[n * 4]!, px[n * 4 + 1]!, px[n * 4 + 2]!];
+    const t = tint(rgb);
+    return linearLight(...rgb) > 0.5 * level && Math.hypot(t.r - wall.r, t.g - wall.g) < 0.035;
+  };
+  const all = Array.from({ length: cells }, (_, i) => cells + i);
+  // A cell next to hair has a little hair in it, which would show as a dark smudge.
+  const clean = all.filter((n) => [n - 1, n, n + 1].every((m) => m < cells || m >= 2 * cells || isWall(m)));
+  const usable = clean.length ? clean : all.filter(isWall);
+  const light = (n: number) => linearLight(px[n * 4]!, px[n * 4 + 1]!, px[n * 4 + 2]!);
+  const good = usable.filter((n) => usable.every((m) => Math.abs(m - n) > 4 || light(n) > 0.88 * light(m)));
+  if (!good.length) return null;
+  const source = Array.from({ length: c.width }, (_, n) => good.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)));
+  const from = px.slice();
+  source.forEach((s, n) => {
+    for (let k = 0; k < 3; k++) px[n * 4 + k] = from[s * 4 + k]!;
+    px[n * 4 + 3] = 255;
+  });
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
 /** Draws one card photo: crop, turn, resize and, if asked, one brightness step. Nothing else is changed. */
 export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory): OffscreenCanvas {
   const { width, height } = outputSize(o.settings);
@@ -46,6 +85,7 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
   ctx.fillRect(0, 0, width, height);
 
   const scale = width / o.crop.width;
+  const above = wallAbove(photo, o, canvas);
   const part = shrink(photo, o, scale, canvas);
   if (part) {
     ctx.save();
@@ -55,6 +95,7 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
     ctx.scale(scale, height / cropHeight(o.crop, o.settings));
     ctx.rotate(-o.crop.angle);
     ctx.translate(-o.crop.cx, -o.crop.cy);
+    if (above) ctx.drawImage(above, 0, 0, above.width, 1, -photo.width, -photo.height, 3 * photo.width, photo.height + 1);
     ctx.drawImage(part.image, part.x, part.y, part.width, part.height);
     ctx.restore();
   }

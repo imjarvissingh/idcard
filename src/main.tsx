@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { Session } from './core/session';
 import type { CardSettings } from './core/types';
 import { App } from './ui/app';
+import { Credit } from './ui/credit';
 import './ui/style.css';
 import { WorkerPool } from './worker/pool';
 import PhotoWorker from './worker/worker?worker&inline';
@@ -28,7 +29,7 @@ function save(blob: Blob, name: string) {
 const root = document.getElementById('app')!;
 
 async function start() {
-  render(<div class="start" role="status"><h1>ID card photos</h1><p>Getting the face tools ready…</p><progress /></div>, root);
+  render(<div class="start" role="status"><h1>ID card photos</h1><p>Getting the face tools ready…</p><progress /><Credit /></div>, root);
   if (typeof OffscreenCanvas === 'undefined' || typeof DecompressionStream === 'undefined') {
     throw new Error('This browser is too old. Use an up-to-date Chrome, Edge, Firefox or Safari.');
   }
@@ -54,6 +55,7 @@ start().catch((error: Error) => {
       <h1>The face tools didn’t start</h1>
       <p>{error.message}</p>
       <p><button class="main" onClick={() => location.reload()}>Try again</button></p>
+      <Credit />
     </div>,
     root,
   );

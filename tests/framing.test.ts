@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { centredCrop, emptyShare, frameFace, toCard, toPhoto } from '../src/core/framing';
+import { centredCrop, emptyShare, frameFace, HAIR_MARGIN, MAX_ZOOM_OUT, toCard, toPhoto } from '../src/core/framing';
 import { cleanSettings, outputSize, SCHOOL_PRESET as S } from '../src/core/settings';
 import type { Face } from '../src/core/types';
 
 const face = (over: Partial<Face> = {}): Face => ({
-  eyes: { x: 700, y: 900 }, centreX: { x: 700, y: 950 }, tilt: 0, headHeight: 600, outline: [], ...over,
+  eyes: { x: 700, y: 900 }, centreX: { x: 700, y: 950 }, tilt: 0, headHeight: 600, hairAbove: null, hairCut: false, outline: [], ...over,
 });
 
 /** The same head, turned about its eyes. */
@@ -37,6 +37,16 @@ describe('placing the frame', () => {
       const bottom = toCard({ x: 700, y: 900 + headHeight }, crop, S);
       expect(bottom.y - top.y).toBeCloseTo(S.headSize, 6);
     }
+  });
+  test('makes room for tall hair without moving the eyes', () => {
+    const f = face({ hairAbove: 450 });
+    const crop = frameFace(f, S);
+    expect(toCard({ x: 700, y: 900 - 450 }, crop, S).y).toBeCloseTo(HAIR_MARGIN, 6);
+    expect(toCard(f.eyes, crop, S).y).toBeCloseTo(S.eyeLine, 6);
+    expect(frameFace(face({ hairAbove: 320 }), S)).toEqual(frameFace(face(), S));
+  });
+  test('never shrinks the face beyond the limit', () => {
+    expect(frameFace(face({ hairAbove: 5000 }), S).width).toBeCloseTo(frameFace(face(), S).width * MAX_ZOOM_OUT, 6);
   });
   test('leaves the tilt alone when straightening is off', () => {
     expect(frameFace(turned(0.3), { ...S, straighten: false }).angle).toBe(0);

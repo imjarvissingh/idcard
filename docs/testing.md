@@ -1,6 +1,32 @@
 # What was tested, 23 December 2026
 
-All faces were AI-generated portraits (CC0). No real student photo was used.
+Two sets were used: AI-generated portraits (CC0), and four real classes tried out on a private computer. The real
+photos are not in this repository and were not uploaded anywhere.
+
+## Four real classes
+
+60 students in front of one wall, two classes shot wide on a camera and two upright on a phone, plus 4 photos of the class board.
+"Before" is the first version of the app on the same photos.
+
+| | Before | Now |
+| --- | --- | --- |
+| Hair over the top edge of the card | 9 | 0 |
+| Hair within 1% of the edge | 4 | 0 |
+| Class boards cropped as if they were a student | 1 of 4 | 0 of 4 |
+| Glasses with glare over the eyes | 2 of 4 caught, as shut eyes | 4 of 4 caught, as glare |
+| Shut eyes, head turned away | 1 of 1, 1 of 1 | 1 of 1, 1 of 1 |
+| Wall brightness, spread over all four classes (15% as shot) | 10% | 6% |
+| Eye line, spread | 0.03% | 0.03% |
+| Head size, share of card height | 61% | 59%, down to 51% for tall hair |
+
+The glare, hair and wall limits were set on these same photos, so expect them to do a little worse on others. Still weak:
+
+- **Colour.** One brightness step can't fix a photo that came out orange. Those stay warmer than the rest.
+- **Very bright photos** are only darkened by 15% at most, so a few still look lighter than their class.
+- **Hair is only found against a plain wall.** Anywhere else the standard head size is used, and hair can touch the edge.
+
+The older results below are from the first version. After the changes, a new made-up batch of 60 gave the same
+alignment in both versions (eye line spread 0.05% and 0.04%), and 200 portraits gave the same shut-eye and turned-head warnings.
 
 ## Alignment
 
@@ -53,4 +79,4 @@ all worked. Each photo took about a second.
 - **A full class on a school PC.** The live check used six photos.
 - **Opening the ZIP from the live site.** It downloaded there. Its contents were checked in the tests.
 - **Safari, Firefox and Edge.**
-- **Real student photos.** The test faces are adults. Children's faces have different proportions.
+- **The newest version in a real browser.** It passed the automated tests only.

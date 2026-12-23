@@ -2,14 +2,14 @@ import type { CardSettings } from './types';
 
 /**
  * The school's ID card photo: 35 x 45 mm at 300 DPI (413 x 531 px).
- * Head size and eye line match the school's earlier 35 x 45 mm crops.
+ * Head size and eye line are close to the school's earlier 35 x 45 mm crops, with a little more room for hair.
  */
 export const SCHOOL_PRESET: CardSettings = {
   widthMm: 35,
   heightMm: 45,
   dpi: 300,
-  headSize: 0.61,
-  eyeLine: 0.38,
+  headSize: 0.59,
+  eyeLine: 0.39,
   straighten: true,
   evenBrightness: true,
   border: true,

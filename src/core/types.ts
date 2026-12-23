@@ -24,6 +24,10 @@ export interface Face {
   tilt: number;
   /** Estimated top-of-hair to chin height. */
   headHeight: number;
+  /** Eyes to the real top of the hair, or null when the background makes it hard to tell. */
+  hairAbove: number | null;
+  /** The hair runs past the edge of the photo. */
+  hairCut: boolean;
   /** Outline points of the face, used to check that nothing is cut off. */
   outline: Point[];
 }
@@ -42,10 +46,12 @@ export type FlagCode =
   | 'unreadable'
   | 'several-faces'
   | 'cut-off'
+  | 'hair-cut'
   | 'no-room'
   | 'small'
   | 'blurry'
   | 'eyes-closed'
+  | 'glare'
   | 'turned';
 
 export interface Quality {
@@ -55,6 +61,8 @@ export interface Quality {
   eyeOpening: number;
   /** The expression model's blink score for the more closed eye, 0..1. */
   blink: number;
+  /** How bright the pupils look beside the cheeks. Glare on glasses lifts this. */
+  irisLight: number;
   /** 0 = facing the camera. Sideways offset of the nose as a share of face width. */
   turned: number;
 }

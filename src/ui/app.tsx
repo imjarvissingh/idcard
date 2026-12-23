@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'preact/compat';
 import { fromDrop, fromInput, type Picked } from '../core/files';
 import { groupOf, type Group, type Session } from '../core/session';
 import { Card } from './card';
+import { Credit } from './credit';
 import { Editor } from './editor';
 import { SettingsPanel } from './settings-panel';
 
@@ -147,6 +148,8 @@ export function App({ session, save }: AppProps) {
           </>
         )}
       </main>
+
+      <footer class="foot"><Credit /></footer>
 
       {edited?.analysis && (
         <Editor

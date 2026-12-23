@@ -1,4 +1,5 @@
 import type { Detection } from './detector';
+import { linearLight } from './pixels';
 import type { Face, Point } from './types';
 
 export const MESH_SIZE = 256;
@@ -98,6 +99,8 @@ export function measureFace(m: Mesh): Face {
     centreX: mid(eyes, cheeks),
     tilt: eyeTilt(m),
     headHeight: Math.pow(height, 0.7) * Math.pow(width, 0.3) * HAIR_ALLOWANCE,
+    hairAbove: null,
+    hairCut: false,
     outline: OUTLINE.map((i) => m[i]!),
   };
 }
@@ -126,4 +129,28 @@ export function eyeOpening(m: Mesh): number {
   const open = (top: number[], bottom: number[], a: number, b: number) =>
     top.reduce((s, t, i) => s + dist(m[t]!, m[bottom[i]!]!), 0) / top.length / dist(m[a]!, m[b]!);
   return Math.min(open([159, 158, 160], [145, 153, 144], 33, 133), open([386, 385, 387], [374, 380, 373], 362, 263));
+}
+
+/**
+ * Light coming from the darker part of the pupils, compared with the cheeks, for the worse eye.
+ * An eye that can be seen has a pupil far darker than the skin. Glare on glasses hides it.
+ * `points` are pixels of the upright face patch.
+ */
+export function irisLight(rgba: Uint8ClampedArray, size: number, points: Point[]): number {
+  const around = (c: Point, r: number, q: number) => {
+    const v: number[] = [];
+    for (let y = Math.floor(c.y - r); y <= c.y + r; y++) {
+      for (let x = Math.floor(c.x - r); x <= c.x + r; x++) {
+        if (x < 0 || y < 0 || x >= size || y >= size || Math.hypot(x - c.x, y - c.y) > r) continue;
+        const i = (y * size + x) * 4;
+        v.push(linearLight(rgba[i]!, rgba[i + 1]!, rgba[i + 2]!));
+      }
+    }
+    return v.sort((a, b) => a - b)[Math.floor(q * (v.length - 1))] ?? 0;
+  };
+  const eye = (iris: number, cheek: number) => {
+    const r = [1, 2, 3, 4].reduce((s, n) => s + dist(points[iris]!, points[iris + n]!), 0) / 4;
+    return around(points[iris]!, r * 0.8, 0.25) / Math.max(0.01, around(points[cheek]!, r, 0.5));
+  };
+  return Math.max(eye(EYE_L.iris, 50), eye(EYE_R.iris, 280));
 }

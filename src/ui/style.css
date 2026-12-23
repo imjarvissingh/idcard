@@ -24,7 +24,7 @@ ul { list-style: none; }
 .app {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   min-height: 100vh;
 }
 .top {
@@ -39,6 +39,10 @@ ul { list-style: none; }
 }
 .top h1 { font-size: 20px; font-weight: 650; }
 .top p { color: #cfe6d9; font-size: 15px; }
+
+.foot { grid-column: 1 / -1; padding: 10px 24px; border-top: 1px solid var(--line); }
+.credit { font-size: 14px; color: var(--soft); text-align: center; }
+.editor .credit, .start .credit { margin-top: 14px; }
 
 /* Buttons and fields */
 button, select, input[type='number'] {

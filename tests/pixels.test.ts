@@ -33,8 +33,16 @@ describe('evening out brightness', () => {
 
 test('a busy background is not treated as a wall', () => {
   const busy = new Uint8ClampedArray(24 * 24 * 4).map((_, i) => ((i >> 2) % 7 < 3 ? 30 : 230));
-  expect(readBackdrop([busy])?.plain).toBe(false);
-  expect(readBackdrop([new Uint8ClampedArray(24 * 24 * 4).fill(200)])?.plain).toBe(true);
+  expect(readBackdrop([[busy], [busy]])?.plain).toBe(false);
+  expect(readBackdrop([[new Uint8ClampedArray(24 * 24 * 4).fill(200)], [busy]])?.plain).toBe(true);
+});
+
+test('a shadow on one side of the student doesn’t change the wall reading', () => {
+  const patch = (v: number) => new Uint8ClampedArray(24 * 24 * 4).fill(v);
+  const lit = readBackdrop([[patch(220), patch(218)], [patch(219)]])!;
+  const shaded = readBackdrop([[patch(220), patch(218)], [patch(120)]])!;
+  expect(shaded.plain).toBe(true);
+  expect(shaded.level).toBeCloseTo(lit.level, 2);
 });
 
 test('print size is written into the JPEG with or without a header block', () => {

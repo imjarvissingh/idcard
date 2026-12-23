@@ -1,3 +1,4 @@
+import { Credit } from './credit';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { centredCrop, cropHeight } from '../core/framing';
 import type { Item } from '../core/session';
@@ -150,6 +151,7 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
         <button onClick={onClose}>Cancel</button>
         <button class="main" disabled={!preview} onClick={() => onSave(crop)}>Save crop</button>
       </footer>
+      <Credit />
     </dialog>
   );
 }

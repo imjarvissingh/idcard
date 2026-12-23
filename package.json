@@ -2,6 +2,7 @@
   "name": "idcard",
   "version": "0.1.0",
   "private": true,
+  "author": "Ayushman Singh",
   "description": "Crops batches of student photos to one consistent ID card frame, entirely in the browser",
   "type": "module",
   "scripts": {

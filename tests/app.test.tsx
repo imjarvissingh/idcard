@@ -9,14 +9,14 @@ import { App } from '../src/ui/app';
 // The screens, driven the way staff use them. Photo work is replaced by instant made-up results.
 const face = (over: Partial<Analysis> = {}): Analysis => ({
   width: 1000, height: 1400, faceCount: 1,
-  face: { eyes: { x: 500, y: 600 }, centreX: { x: 500, y: 640 }, tilt: 0, headHeight: 400, outline: [{ x: 500, y: 700 }] },
-  quality: { sharpness: 200, eyeOpening: 0.3, blink: 0.1, turned: 0 },
+  face: { eyes: { x: 500, y: 600 }, centreX: { x: 500, y: 640 }, tilt: 0, headHeight: 400, hairAbove: null, hairCut: false, outline: [{ x: 500, y: 700 }] },
+  quality: { sharpness: 200, eyeOpening: 0.3, blink: 0.1, irisLight: 0.05, turned: 0 },
   backdrop: null,
   ...over,
 });
 const RESULTS: Record<string, Analysis> = {
   'good.jpg': face(),
-  'blink.jpg': face({ quality: { sharpness: 200, eyeOpening: 0.05, blink: 0.7, turned: 0 } }),
+  'blink.jpg': face({ quality: { sharpness: 200, eyeOpening: 0.05, blink: 0.7, irisLight: 0.05, turned: 0 } }),
   'board.jpg': face({ face: null, quality: null, faceCount: 0 }),
 };
 const fake: Processor = {
@@ -34,6 +34,14 @@ const urls = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
 const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 
 afterEach(cleanup);
+
+test('credits the developer before and after photos are added', async () => {
+  const { container } = render(<App session={new Session(fake, { urls })} save={() => {}} />);
+  expect(container.querySelector('.foot')!.textContent).toBe('Developed by Ayushman Singh');
+  cleanup();
+  open('good.jpg');
+  expect(await screen.findByText('Developed by Ayushman Singh')).toBeTruthy();
+});
 
 function open(...names: string[]) {
   const session = new Session(fake, { urls });

@@ -1,4 +1,4 @@
-import { emptyShare } from './framing';
+import { cropHeight, emptyShare, toCard, toPhoto } from './framing';
 import { outputSize } from './settings';
 import type { Analysis, CardSettings, Crop, FlagCode, Quality } from './types';
 
@@ -9,7 +9,13 @@ export const THRESHOLDS = {
   /** Fewer photo pixels than this share of the printed head's pixels looks soft on the card. */
   detail: 0.6,
   empty: 0.004,
+  /** Plain wall above the head can be carried on this far without anyone noticing. */
+  wallAbove: 0.06,
+  irisLight: 0.26,
 };
+
+/** Below this the lids are shut, whatever the glasses do. */
+const SHUT = 0.12;
 
 /** A missed blink costs a reprint, a false alarm costs a glance, so this leans towards flagging. */
 export const eyesLookClosed = (q: Quality) => q.eyeOpening < 0.17 || (q.eyeOpening < 0.22 && q.blink > 0.35);
@@ -19,12 +25,26 @@ export const FLAG_TEXT: Record<FlagCode, { label: string; help: string }> = {
   unreadable: { label: 'Can’t open this file', help: 'Save it again as JPG and add it once more.' },
   'several-faces': { label: 'More than one face', help: 'The biggest face was used. Check it is the right student.' },
   'cut-off': { label: 'Face cut off', help: 'Part of the face is outside the photo. Retake it.' },
+  'hair-cut': { label: 'Hair cut off by the photo', help: 'The photo ends at the hair. Retake it with more space above the head.' },
   'no-room': { label: 'Photo ends inside the frame', help: 'There isn’t enough photo around the student. Retake it from further back.' },
   small: { label: 'Student too far away', help: 'The face will print soft. Retake it from closer.' },
   blurry: { label: 'Looks blurry', help: 'Check the face, and retake it if it isn’t sharp.' },
   'eyes-closed': { label: 'Eyes may be closed', help: 'Check the eyes, and retake it if they are shut.' },
+  glare: { label: 'Glare hides the eyes', help: 'Light is shining on the glasses. Retake it with the glasses tilted down a little, or off.' },
   turned: { label: 'Head turned to the side', help: 'The student isn’t facing the camera.' },
 };
+
+/** True when the photo only runs out above the head, over plain wall. */
+function onlyWallAbove(a: Analysis, crop: Crop, s: CardSettings): boolean {
+  const { face, backdrop } = a;
+  if (!face?.hairAbove || !backdrop?.plain) return false;
+  const inside = (x: number, y: number) => {
+    const p = toPhoto({ x, y }, crop, s);
+    return p.x >= 0 && p.x <= a.width && p.y >= 0 && p.y <= a.height;
+  };
+  const hairTop = toCard(face.eyes, crop, s).y - face.hairAbove / cropHeight(crop, s);
+  return [0, 0.5, 1].every((x) => inside(x, Math.max(0, hairTop)) && inside(x, 1));
+}
 
 export function findFlags(a: Analysis, crop: Crop | null, s: CardSettings): FlagCode[] {
   const flags: FlagCode[] = [];
@@ -36,9 +56,15 @@ export function findFlags(a: Analysis, crop: Crop | null, s: CardSettings): Flag
     const printed = outputSize(s).height * s.headSize;
     if (face.headHeight < THRESHOLDS.detail * printed) flags.push('small');
     else if (quality.sharpness < THRESHOLDS.sharpness) flags.push('blurry');
-    if (eyesLookClosed(quality)) flags.push('eyes-closed');
+    const glare = quality.irisLight > THRESHOLDS.irisLight && quality.eyeOpening >= SHUT;
+    if (glare) flags.push('glare');
+    else if (eyesLookClosed(quality)) flags.push('eyes-closed');
     if (quality.turned > THRESHOLDS.turned) flags.push('turned');
   }
-  if (crop && !flags.includes('cut-off') && emptyShare(crop, a, s) > THRESHOLDS.empty) flags.push('no-room');
+  if (face?.hairCut && !flags.includes('cut-off')) flags.push('hair-cut');
+  if (crop && !flags.includes('cut-off') && !flags.includes('hair-cut')) {
+    const empty = emptyShare(crop, a, s);
+    if (empty > THRESHOLDS.empty && !(empty < THRESHOLDS.wallAbove && onlyWallAbove(a, crop, s))) flags.push('no-room');
+  }
   return flags;
 }
