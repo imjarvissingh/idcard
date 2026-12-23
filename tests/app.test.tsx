@@ -136,3 +136,79 @@ describe('staff screens', () => {
     await waitFor(() => expect(screen.getByText('413 × 531 pixels, JPG')).toBeTruthy());
   });
 });
+
+test('class list previews all photos without changing the batch until applied', async () => {
+  const { session } = open('board.jpg', 'good.jpg');
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Class list'));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.input(within(dialog).getByLabelText('Paste from Excel'), { target: { value: '01\tA01\tDemo One' } });
+  fireEvent.click(button('Preview list'));
+  expect(await within(dialog).findByText('Demo One')).toBeTruthy();
+  expect((button('Apply matches') as HTMLButtonElement).disabled).toBe(true);
+  expect(session.get().items[0]!.student).toBeUndefined();
+  fireEvent.click(button('Leave out board.jpg'));
+  await waitFor(() => expect((button('Apply matches') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Mark absent — Demo One'));
+  fireEvent.click(await screen.findByRole('button', { name: /Restore Demo One/ }));
+  fireEvent.click(button('Apply matches'));
+  await waitFor(() => expect(session.get().items[1]!.student?.name).toBe('Demo One'));
+  expect(session.get().items[0]!.leftOut).toBe(true);
+  fireEvent.change(screen.getByLabelText('Retake for good.jpg'), { target: { files: [file('blink.jpg')] } });
+  await waitFor(() => expect(session.get().items[1]!.flags).toContain('eyes-closed'));
+  expect(session.get().items[1]!.student?.name).toBe('Demo One');
+});
+
+test('class list CSV import and cancellation', async () => {
+  const { session } = open('good.jpg');
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Class list'));
+  fireEvent.change(await screen.findByLabelText('Class CSV'), {target: {files: [new File(['1,002,Example'], 'class.csv')]}});
+  expect(await screen.findByText('Example')).toBeTruthy();
+  fireEvent.click(button('Cancel'));
+  expect(session.roster('')).toBeUndefined();
+});
+
+test('large grids and match previews page without losing students', async () => {
+  open(...Array(41).fill('good.jpg'));
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  expect(document.querySelectorAll('.grid .card')).toHaveLength(40);
+  fireEvent.click(button('Next'));
+  await waitFor(() => expect(document.querySelectorAll('.grid .card')).toHaveLength(1));
+  fireEvent.click(button('Class list'));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.input(within(dialog).getByLabelText('Paste from Excel'), { target: { value:
+    Array.from({ length: 41 }, (_, n) => n + ',A' + n + ',Demo ' + n).join('\n') } });
+  fireEvent.click(button('Preview list', dialog));
+  fireEvent.click(button('Next', dialog));
+  expect(await within(dialog).findByText('Demo 40')).toBeTruthy();
+});
+
+test('moving a name to a numbered photo shifts the other names in preview', async () => {
+  const { session } = open('good.jpg', 'blink.jpg');
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Class list'));
+  const input = await screen.findByLabelText('Paste from Excel');
+  fireEvent.input(input, { target: { value: '1,A1,Demo A\n2,A2,Demo B' } });
+  fireEvent.click(button('Preview list'));
+  fireEvent.click(await screen.findByRole('button', { name: /Move Demo B/ }));
+  const field = await screen.findByLabelText('Move to position');
+  fireEvent.input(field, { target: { value: '1' } });
+  fireEvent.click(button('Move here'));
+  await waitFor(() => expect(document.querySelector('.matches strong')?.textContent).toBe('Demo B'));
+  fireEvent.click(button('Apply matches'));
+  await waitFor(() => expect(session.get().items.map(i => i.student?.name)).toEqual(['Demo B','Demo A']));
+});
+
+test('multiline clipboard imports in one update without silently applying', async () => {
+  const { session } = open('good.jpg');
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Class list'));
+  const input = await screen.findByLabelText('Paste from Excel');
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', 'Roll\tAdmission\tName\n01\t005\tDemo Test');
+  fireEvent.paste(input, { clipboardData });
+  fireEvent.click(button('Preview list'));
+  expect(await screen.findByText('Demo Test')).toBeTruthy();
+  expect(session.roster('')).toBeUndefined();
+});

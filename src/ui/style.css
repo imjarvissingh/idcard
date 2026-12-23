@@ -218,3 +218,52 @@ progress { flex: 1; height: 10px; accent-color: var(--green); }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .controls { grid-template-columns: 1fr; gap: 8px; }
 }
+
+.list-open { margin: 12px 0; }
+.student, .folder h2, .roster, .notice { overflow-wrap: anywhere; }
+.student { display: block; margin-top: 8px; }
+.roster {
+  width: min(1220px, 96vw); max-width: none; max-height: 95dvh;
+  padding: 0; border: 0; border-radius: 14px; color: var(--ink);
+}
+.roster[open] { display: flex; flex-direction: column; }
+.roster::backdrop { background: rgb(10 25 18 / 65%); }
+.roster header, .roster footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 22px; }
+.roster header { background: var(--green-deep); color: white; }
+.roster h2 { font-size: 20px; }
+.roster h3 { margin: 0 0 8px; font-size: 18px; }
+.roster footer { border-top: 1px solid var(--line); }
+.roster small { display: block; font-size: 14px; }
+.app:has(.roster[open]) .foot { visibility: hidden; }
+.roster .credit { padding-bottom: 6px; }
+.list-body { display: grid; grid-template-columns: 280px minmax(0,1fr); overflow: auto; background: var(--sheet); }
+.list-body aside, .list-body section { padding: 16px; min-width: 0; }
+.list-body aside { background: white; border-right: 1px solid var(--line); }
+.list-body .field { margin-top: 14px; font-weight: 600; }
+.list-body textarea { resize: vertical; font: inherit; font-weight: 400; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.list-body small, .list-body p { color: var(--soft); margin: 3px 0; }
+.matches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 16px; }
+.matches li { display: flex; gap: 12px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.match-photo { flex: 0 0 30%; align-self: start; aspect-ratio: 35/45; background: var(--page); border-radius: 6px; overflow: hidden; }
+.match-photo img { width: 100%; display: block; }
+.matches .destination { color: var(--green); }
+.matches .quiet { padding: 3px 0; min-height: 30px; font-size: 14px; }
+.restore { margin: 6px 6px 0 0; white-space: normal; }
+@media (max-width: 740px) {
+  .list-body { display: block; }
+  .roster header, .roster footer, .list-body aside, .list-body section { padding: 10px 12px; }
+  .roster footer { flex-wrap: wrap; font-size: 14px; }
+  .roster footer button { width: 100%; }
+  .bar { position: static; }
+}
+.pages { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.pages select { width: auto; }
+.pages button, .pages select { padding-inline: 9px; }
+.name, .card small { white-space: normal; overflow-wrap: anywhere; }
+.card button { white-space: normal; }
+.match-photo canvas { width: 100%; display: block; }
+.matches li > div { min-width: 0; }
+.move input { min-width: 0; }
+.move button { margin-top: 6px; font-size: 14px; }
+.roster footer small { color: var(--soft); }
+.roster :focus-visible, .card :focus-visible { scroll-margin-block: 90px; }

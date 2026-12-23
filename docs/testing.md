@@ -1,3 +1,68 @@
+# Class lists and retakes
+
+## Repeating the browser test
+
+Build with `npm run build:standalone`, then run `python scripts/school-batch.py` on a test host
+with Chromium, Playwright for Python, Pillow and psutil. These test tools are separate from the app.
+The script supplies the HTML directly to the browser and blocks all other requests. It creates
+only made-up input files, in a temporary folder.
+
+The test makes 500 separate 3000 × 4000 JPEGs by varying the size and position of the three
+generated CC0 portrait fixtures. This exercises batch size and decoding, not face diversity.
+It selects a class folder, waits for the initial crops and exposure redraws, pastes 500 rows,
+chooses admission numbers and saves the ZIP with the default school preset. Timings exclude
+generating fixtures, starting the models and verifying the ZIP. The machine has a two-CPU
+quota and 8 GiB RAM. Chromium 156 ran headless at 1366 × 768 with two photo workers.
+
+Peak memory is the highest summed resident size of Chromium processes sampled every 250 ms,
+including the browser. Shared memory may be counted more than once and shorter peaks can
+fall between samples. The slowed test uses Chromium's DevTools 4× CPU setting. This does
+not simulate every part of an older PC, especially file access and worker scheduling.
+
+| Measured step | Normal | 4× CPU slowdown |
+| --- | ---: | ---: |
+| Select folder through final crops | 96.27 s | 159.54 s |
+| Open list, paste, preview and apply | 0.43 s | 1.48 s |
+| Make and download ZIP | 4.99 s | 8.59 s |
+| Total | 101.69 s | 169.61 s |
+| Peak sampled browser RSS | 1,165 MiB | 1,213 MiB |
+| Guide toggle median / maximum | 68 / 231 ms | 228 / 403 ms |
+| Largest gap in a 100 ms timer | 553 ms | 1,288 ms |
+
+The test toggled guides roughly every ten seconds during cropping, waiting for the app's
+display state to change. Every toggle succeeded. The page could still pause briefly.
+These are single runs in the test workspace. They do not guarantee school PC performance.
+
+An early 4× run recorded an 8.69 s timer gap during automated text entry. Tracing showed
+that the automation's fill command simulated many individual edits. The app now inserts
+a pasted block in one update. The final test sends a clipboard event with generated TSV,
+without reading or writing the system clipboard. Because the input method also changed,
+the difference cannot be attributed entirely to the app. Both grids now present 40 cards
+per page and metadata reads are limited to the active processing lanes.
+
+Both final archives opened and passed CRC checks. Each contained 500 JPEGs named
+`Class-7/A0001.jpg` through `Class-7/A0500.jpg`, 25 A4 pages and one student CSV.
+Every photo header reported 413 × 531 pixels and 300 × 300 DPI. All 500 CSV paths matched
+the original filenames. Automated tests cover duplicate suffixes and A4 caption inputs.
+The 25 pages were not manually proofread or physically printed.
+
+## Staff screens
+
+[Desktop preview](class-list-desktop.png) · [Phone controls](class-list-phone.png) · [Phone matches](class-list-matches.png)
+
+The screenshot names are invented. Portraits are AI-generated CC0 examples from
+[faker-js/assets-person-portrait](https://github.com/faker-js/assets-person-portrait)
+at revision 63aef57b5a839aebe3ad913ec7c76469aabbb6c5. No student files were used.
+
+The Chromium check opened the list by keyboard, previewed pasted rows, resolved a mismatch,
+moved a name by position, applied matches, reopened the dialog, cancelled with Escape and
+replaced a photo. It checked focus return and the accessibility tree, plus horizontal overflow
+at 1366 × 768, 390 × 844 and 320 × 844. Long lists scroll vertically. The phone views use a
+resized viewport. Physical phones, live screen reader speech and other browsers remain untested.
+
+---
+
+
 # Improvements since b45c14c
 
 Only generated portraits and synthetic data were used for this comparison. The earlier

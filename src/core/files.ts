@@ -12,8 +12,18 @@ export const isJunk = (name: string) => JUNK.test(name);
 export const isPhoto = (file: { name: string; type: string }) => PHOTO.test(file.name) || file.type.startsWith('image/');
 
 const cleanPart = (part: string) => {
-  const safe = part.replace(/[<>:"|?*\\\u0000-\u001f]/g, '_').replace(/[. ]+$/, '');
-  return safe === '' || safe === '.' || safe === '..' ? '_' : safe;
+  const safe = part.normalize().replace(/[\/<>:"|?*\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_');
+  // Leave room for the duplicate suffix and extension on 255-byte filesystems.
+  let bytes = 0, result = '';
+  for (const c of safe) {
+    const code = c.codePointAt(0)!;
+    bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+    if (bytes > 236) break;
+    result += c;
+  }
+  result = result.replace(/[. ]+$/, '');
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9]) *(\.|$)/i.test(result)) return '_' + result;
+  return result || '_';
 };
 
 /**
@@ -38,8 +48,8 @@ export function outputNames(items: { name: string; folder: string }[]): string[]
 
 const csvCell = (v: string) => {
   // A name starting with = + - @ would run as a formula in Excel.
-  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const safe = /^\s*[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
 export const toCsv = (rows: string[][]) => '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
