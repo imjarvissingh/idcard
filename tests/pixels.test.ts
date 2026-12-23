@@ -52,3 +52,19 @@ test('print size is written into the JPEG with or without a header block', () =>
   expect(bare.length).toBe(22);
   expect([...bare.slice(13, 18)]).toEqual([1, 1, 44, 1, 44]);
 });
+
+test('only consistent warm walls reduce the cast, without boosting any channel', () => {
+  const patch = (r: number, g: number, b: number) => new Uint8ClampedArray([r, g, b, 255]);
+  const warm = patch(240, 200, 160);
+  const neutral = patch(220, 214, 210);
+  const balance = readBackdrop([[warm], [warm]])!.balance!;
+  expect(balance[0]).toBeCloseTo(0.85);
+  const px = new Uint8ClampedArray([...warm, 85, 56, 38, 90]);
+  applyCurve(px, gainCurve(1), balance);
+  expect([...px]).toEqual([204, 182, 160, 255, 72, 51, 38, 90]);
+  for (const other of [neutral, patch(226, 214, 188), patch(255, 210, 140), patch(240, 150, 50)]) {
+    expect(readBackdrop([[other], [other]])?.balance).toBeUndefined();
+    expect(readBackdrop([[warm], [other]])?.balance).toBeUndefined();
+  }
+  expect(readBackdrop([[warm]])?.balance).toBeUndefined();
+});

@@ -1,3 +1,72 @@
+# Improvements since b45c14c
+
+Only generated portraits and synthetic data were used for this comparison. The earlier
+measurements below use different inputs and are historical.
+
+## Wall balance
+
+At unity exposure, an RGB (240, 200, 160) wall became (204, 182, 160) before JPEG encoding.
+The red–blue gap fell from 80 to 44. Neutral (220, 214, 210) and cream (226, 214, 188)
+received no correction. The same mapping applies to every pixel, including extended wall.
+It can darken a strongly warm picture. An orange painted wall can mimic warm light.
+Missing, inconsistent or clipped reference patches can leave the original cast in place.
+The existing class exposure control works independently.
+
+## Paired eye measurements
+
+Use faker-js/assets-person-portrait at 63aef57b5a839aebe3ad913ec7c76469aabbb6c5 (CC0).
+With a local checkout, run the following from this project.
+
+```sh
+EVAL_IN=1 EYE_FACES=/tmp/faces EVAL_OUT=/tmp/pairs.json npm test -- tests/eyes.eval.ts --reporter=verbose
+```
+
+The test uses both 512 folders. It treats the original portraits as open and draws two
+closed lids using the detected corners. It reruns the models and compares the old and new
+warning rules on the same measurements. Glare alone does not count as a blink. A card
+can now show both warnings. The original 50-pair benchmark was unavailable.
+
+| Cheek brightness | Pairs | Shut caught before → after | Open flagged before → after |
+| --- | ---: | ---: | ---: |
+| Lower | 67 | 41 → 64 | 3 → 1 |
+| Middle | 67 | 43 → 62 | 6 → 1 |
+| Higher | 66 | 31 → 59 | 3 → 0 |
+| All | 200 | 115 → 185 | 12 → 2 |
+
+These are tuning data. Drawn eyelids can resemble glare and lack natural detail.
+The three groups use average green intensity on the cheeks for evaluation only.
+Exposure, shadows and makeup can affect it. This cannot establish parity across
+skin tones. The detection gap between groups was 17.2 percentage points before and
+6.1 after. Real blinks, sunglasses and uneven light remain unverified.
+
+## Batch review
+
+Run `BENCH=1 npm test -- tests/batch.test.ts --reporter=verbose`. Median of three alternating
+runs on Node 24 in the cloud workspace, using the same test on both revisions. The test
+uses two lanes, one folder, 500 in-frame crops and 25 pages with 32,000-byte stand-ins.
+It excludes image decoding, inference and drawing. The two regression tests fail on the base.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Add to settled | 190 ms | 117 ms |
+| ZIP creation | 327 ms | 416 ms |
+| Outstanding sheet requests | 25 | 2 |
+| Encoded page payload per group | 800,000 B | 64,000 B |
+| ZIP size | 16,862,634 B | 16,862,634 B |
+| Sample positions checked per fully contained frame | 1,600 | 4 |
+
+The pool already limited concurrent drawing. Grouping the pages bounds queued requests
+and encoded page data at the cost of slower ZIP assembly in this run. Payload counts
+are calculated, not heap measurements. Original files, card JPEGs and the final ZIP Blob
+still scale with batch size. A 300 DPI page alone needs about 33 MiB of RGBA pixels.
+The session still scans the batch repeatedly and exposure redraws can decode files twice.
+No physical school PC or browser memory profile was available for this comparison.
+
+An export now uses the original batch for its CSV and does not mark a changed batch as
+downloaded. All 500 preview URLs were released on clear in both runs.
+
+---
+
 # What was tested, 23 December 2026
 
 Two sets were used: AI-generated portraits (CC0), and four real classes run with the app's own code outside

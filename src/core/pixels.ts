@@ -70,7 +70,17 @@ export function readBackdrop(sides: Uint8ClampedArray[][]): Backdrop | null {
   const clearest = lit.reduce((a, b) => (b.spread < a.spread ? b : a));
   const levels = lit.map((p) => p.level);
   const agree = Math.max(...levels) - Math.min(...levels) < 0.35 * mean(lit);
-  return { level: mean(lit), colour: clearest.colour, plain: calm.length > 0 && agree };
+  const wall: Backdrop = { level: mean(lit), colour: clearest.colour, plain: calm.length > 0 && agree };
+  // Exposure can use one side in shadow. For colour require independent evidence on both sides.
+  const [r, g, b] = wall.colour;
+  if (wall.plain && calm.length === 2 && r < 250 && r > g && g > b && b / r < 0.82 && b / r >= 0.5 &&
+      calm.flat().every(({ colour: [x, y, z], spread }) =>
+        spread < 0.09 && x < 250 && Math.abs(y / x - g / r) < 0.04 && Math.abs(z / x - b / r) < 0.04)) {
+    // Attenuation only. Scale both cuts together to preserve the direction of correction.
+    const strength = Math.min(0.65, 0.15 / (1 - b / r));
+    wall.balance = [1 - strength * (1 - b / r), 1 - strength * (1 - b / g)];
+  }
+  return wall;
 }
 
 /** Limits keep the change to what a camera exposure step would do. */
@@ -130,10 +140,12 @@ export function gainCurve(gain: number): Uint8ClampedArray {
   });
 }
 
-export function applyCurve(rgba: Uint8ClampedArray, curve: Uint8ClampedArray): void {
+export function applyCurve(rgba: Uint8ClampedArray, curve: Uint8ClampedArray, balance?: [number, number]): void {
+  const red = balance ? curve.map(v => v * balance[0]) : curve;
+  const green = balance ? curve.map(v => v * balance[1]) : curve;
   for (let i = 0; i < rgba.length; i += 4) {
-    rgba[i] = curve[rgba[i]!]!;
-    rgba[i + 1] = curve[rgba[i + 1]!]!;
+    rgba[i] = red[rgba[i]!]!;
+    rgba[i + 1] = green[rgba[i + 1]!]!;
     rgba[i + 2] = curve[rgba[i + 2]!]!;
   }
 }

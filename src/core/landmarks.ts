@@ -136,7 +136,7 @@ export function eyeOpening(m: Mesh): number {
  * An eye that can be seen has a pupil far darker than the skin. Glare on glasses hides it.
  * `points` are pixels of the upright face patch.
  */
-export function irisLight(rgba: Uint8ClampedArray, size: number, points: Point[]): number {
+export function irisLight(rgba: Uint8ClampedArray, size: number, points: Point[]) {
   const around = (c: Point, r: number, q: number) => {
     const v: number[] = [];
     for (let y = Math.floor(c.y - r); y <= c.y + r; y++) {
@@ -152,5 +152,6 @@ export function irisLight(rgba: Uint8ClampedArray, size: number, points: Point[]
     const r = [1, 2, 3, 4].reduce((s, n) => s + dist(points[iris]!, points[iris + n]!), 0) / 4;
     return around(points[iris]!, r * 0.8, 0.25) / Math.max(0.01, around(points[cheek]!, r, 0.5));
   };
-  return Math.max(eye(EYE_L.iris, 50), eye(EYE_R.iris, 280));
+  const left = eye(EYE_L.iris, 50), right = eye(EYE_R.iris, 280);
+  return { irisLight: Math.max(left, right), darkerIris: Math.min(left, right) };
 }

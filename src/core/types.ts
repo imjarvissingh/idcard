@@ -63,12 +63,14 @@ export interface Quality {
   blink: number;
   /** How bright the pupils look beside the cheeks. Glare on glasses lifts this. */
   irisLight: number;
+  darkerIris?: number;
   /** 0 = facing the camera. Sideways offset of the nose as a share of face width. */
   turned: number;
 }
 
 /** Brightness of the wall behind the student. Never measured on the face. */
 export interface Backdrop {
+  balance?: [number, number];
   /** Linear-light level 0..1. */
   level: number;
   /** RGB of the wall, used to fill any gap where the photo ends. */

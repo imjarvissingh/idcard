@@ -11,6 +11,7 @@ export interface RenderOptions {
   settings: CardSettings;
   /** Brightness step for the whole picture. 1 leaves it as shot. */
   gain: number;
+  balance?: [number, number];
   /** Colour used where the photo has run out. */
   fill: [number, number, number];
 }
@@ -76,7 +77,7 @@ function wallAbove(photo: Photo, o: RenderOptions, canvas: CanvasFactory): Offsc
   return c;
 }
 
-/** Draws one card photo: crop, turn, resize and, if asked, one brightness step. Nothing else is changed. */
+/** Draws one card photo: crop, turn, resize and apply global exposure and wall balance. */
 export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory): OffscreenCanvas {
   const { width, height } = outputSize(o.settings);
   const card = canvas(width, height);
@@ -100,9 +101,9 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
     ctx.restore();
   }
 
-  if (o.gain !== 1) {
+  if (o.gain !== 1 || o.balance) {
     const data = ctx.getImageData(0, 0, width, height);
-    applyCurve(data.data as Uint8ClampedArray, gainCurve(o.gain));
+    applyCurve(data.data as Uint8ClampedArray, gainCurve(o.gain), o.balance);
     ctx.putImageData(data, 0, 0);
   }
   if (o.settings.border) {

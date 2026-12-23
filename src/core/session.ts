@@ -159,46 +159,49 @@ export class Session {
     await this.settled();
     const take = this.items.filter((i) => i.jpeg && (groupOf(i) === 'ready' || (which === 'all' && groupOf(i) === 'check')));
     const names = outputNames(take);
-    const files: { name: string; input: Blob | string; lastModified?: Date }[] = take.map((i, n) => ({ name: names[n]!, input: i.jpeg! }));
-
-    if (this.settings.sheets) files.push(...(await this.sheets(take)));
-
-    // A list staff can work through when they call students back for a retake.
-    const listed = this.items.filter((i) => groupOf(i) !== 'ready');
-    if (listed.length) {
-      const included = new Set(take);
-      files.push({
-        name: 'Photos to check.csv',
-        input: toCsv([
-          ['Folder', 'Photo', 'Reason', 'In this ZIP'],
-          ...listed.map((i) => [i.folder, i.name, reasonFor(i), included.has(i) ? 'Yes' : 'No']),
-        ]),
-      });
+    const items = this.items;
+    const settings = this.settings;
+    const pages = settings.sheets ? this.sheets(take, settings) : [];
+    async function* entries() {
+      for (const [n, i] of take.entries()) yield { name: names[n]!, input: i.jpeg! };
+      yield* pages;
+      // A list staff can work through when they call students back for a retake.
+      const listed = items.filter((i) => groupOf(i) !== 'ready');
+      if (listed.length) {
+        const included = new Set(take);
+        yield {
+          name: 'Photos to check.csv',
+          input: toCsv([
+            ['Folder', 'Photo', 'Reason', 'In this ZIP'],
+            ...listed.map((i) => [i.folder, i.name, reasonFor(i), included.has(i) ? 'Yes' : 'No']),
+          ]),
+        };
+      }
     }
-    const blob = await downloadZip(files).blob();
-    this.downloaded = true;
+    const blob = await downloadZip(entries()).blob();
+    if (this.items === items && this.settings === settings) this.downloaded = true;
     this.changed();
     return { blob, count: take.length };
   }
 
   /** A4 pages of the same photos, a set for each class. */
-  private async sheets(take: Item[]) {
-    const settings = this.settings;
+  private async *sheets(take: Item[], settings: CardSettings) {
     const { perPage } = sheetGrid(settings);
-    const classes = new Map<string, Item[]>();
-    for (const i of take) classes.set(i.folder, [...(classes.get(i.folder) ?? []), i]);
+    const classes = byFolder(take);
     const jobs = [...classes].flatMap(([folder, list]) => {
       const pages = Math.ceil(list.length / perPage);
       return Array.from({ length: pages }, (_, n) => ({ folder, page: n + 1, pages, list: list.slice(n * perPage, (n + 1) * perPage) }));
     });
     const names = outputNames(jobs.map((j) => ({ folder: 'A4 sheets', name: `${j.folder.replaceAll('/', '_') || 'Photos'}_A4_sheet_${j.page}.jpg` })));
-    return Promise.all(
-      jobs.map(async (j, n) => {
+    // Only retain one worker-sized group of encoded pages while the ZIP consumes them.
+    const lanes = this.processor.lanes;
+    for (let start = 0; start < jobs.length; start += lanes) {
+      yield* await Promise.all(jobs.slice(start, start + lanes).map(async (j, n) => {
         const text = { title: j.folder || 'ID card photos', page: j.page, pages: j.pages };
-        const jpeg = await this.processor.sheet(j.list.map((i) => ({ jpeg: i.jpeg!, name: i.name })), text, settings);
-        return { name: names[n]!, input: new Blob([jpeg as BlobPart]) };
-      }),
-    );
+        const input = await this.processor.sheet(j.list.map((i) => ({ jpeg: i.jpeg!, name: i.name })), text, settings);
+        return { name: names[start + n]!, input };
+      }));
+    }
   }
 
   // --- keeping crops up to date -------------------------------------------------------------
@@ -251,7 +254,7 @@ export class Session {
           const fill = item.analysis?.backdrop?.colour ?? DEFAULT_FILL;
           const key = this.keyFor(item);
           try {
-            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill });
+            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.analysis?.backdrop?.balance });
             this.setDrawn(item.id, jpeg, item, settings);
           } catch (error) {
             // Don't ship a crop that no longer matches what staff asked for.
@@ -284,8 +287,7 @@ export class Session {
   }
 
   private evenOut() {
-    const folders = new Map<string, Item[]>();
-    for (const i of this.items) folders.set(i.folder, [...(folders.get(i.folder) ?? []), i]);
+    const folders = byFolder(this.items);
     const gains = new Map<number, number>();
     for (const group of folders.values()) {
       if (group.some((i) => i.state === 'waiting')) continue;
@@ -329,3 +331,13 @@ function reasonFor(i: Item): string {
   return reasons.join('; ');
 }
 
+
+function byFolder(items: Item[]) {
+  const groups = new Map<string, Item[]>();
+  for (const item of items) {
+    const group = groups.get(item.folder);
+    if (group) group.push(item);
+    else groups.set(item.folder, [item]);
+  }
+  return groups;
+}

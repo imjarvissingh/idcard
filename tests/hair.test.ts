@@ -94,3 +94,24 @@ test('missing wall above the head is carried on without a seam, and hair is not 
   for (const x of [20, 100, 320, 400]) expect(Math.abs(at(x, seam - 4) - at(x, seam + 4)), `x ${x}`).toBeLessThan(8);
   expect(at(206, seam - 4)).toBeGreaterThan(180);
 });
+
+test('wall balance covers the whole card including fill, before the border', () => {
+  const source = canvas(413, 531);
+  const ctx = source.getContext('2d')!;
+  ctx.fillStyle = 'rgb(240,200,160)';
+  ctx.fillRect(0, 0, 413, 531);
+  const photo = { source, width: 413, height: 531, close() {} };
+  const crop = { cx: 206.5, cy: 245, width: 413, angle: 0 };
+  const card = drawCard(photo, { crop, settings: S, gain: 1, fill: [240, 200, 160], balance: [0.85, 0.91] }, canvas);
+  for (const y of [5, 250]) {
+    expect([...card.getContext('2d')!.getImageData(200, y, 1, 1).data]).toEqual([204, 182, 160, 255]);
+  }
+});
+
+test('narrow lids with two hidden pupils merit review even with possible glare', () => {
+  const narrow = { eyeOpening: 0.18, blink: 0.32, irisLight: 0.7 };
+  expect(flags(analysis({}, { ...narrow, darkerIris: 0.5 }))).toEqual(['glare', 'eyes-closed']);
+  expect(flags(analysis({}, { ...narrow, darkerIris: 0.08 }))).toEqual(['glare']);
+  expect(flags(analysis({}, { ...narrow, darkerIris: 0.5, eyeOpening: 0.3 }))).toEqual(['glare']);
+  expect(flags(analysis({}, { eyeOpening: 0.16, blink: 0.39, irisLight: 0.03 }))).toEqual([]);
+});

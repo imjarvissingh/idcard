@@ -23,7 +23,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Downloads one ZIP with class folders and original names kept, plus a list of photos to check
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
-It only crops, turns, resizes and applies one brightness step to the whole picture. Where a photo ends above the head,
+It crops, turns and resizes, with whole-picture brightness and warm-light correction. When both sides of a plain wall agree on a strong warm cast, red and green can be reduced by up to 15%. The colour step never boosts a channel. Where a photo ends above the head,
 the plain wall is carried on to the edge of the card. Faces are not retouched.
 
 ## Run it

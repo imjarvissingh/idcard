@@ -17,8 +17,17 @@ export const THRESHOLDS = {
 /** Below this the lids are shut, whatever the glasses do. */
 const SHUT = 0.12;
 
-/** A missed blink costs a reprint, a false alarm costs a glance, so this leans towards flagging. */
-export const eyesLookClosed = (q: Quality) => q.eyeOpening < 0.17 || (q.eyeOpening < 0.22 && q.blink > 0.35);
+export function eyesLookClosed(q: Quality): boolean {
+  if (q.eyeOpening < SHUT) return true;
+  // One bright lens alone isn't evidence of a blink. Two obscured pupils
+  // with narrow lids can be a blink even when glare is also plausible.
+  if (q.irisLight > THRESHOLDS.irisLight) {
+    return (q.darkerIris ?? 0) > THRESHOLDS.irisLight && q.eyeOpening < 0.22 && q.blink > 0.25;
+  }
+  // Squinting can leave a very distinct dark pupil in each eye.
+  if (q.irisLight < 0.08) return q.eyeOpening < 0.15 || (q.eyeOpening < 0.22 && q.blink > 0.5);
+  return q.eyeOpening < 0.17 || (q.eyeOpening < 0.22 && q.blink > 0.35);
+}
 
 export const FLAG_TEXT: Record<FlagCode, { label: string; help: string }> = {
   'no-face': { label: 'No face found', help: 'Place the frame by hand, or leave this photo out.' },
@@ -58,7 +67,7 @@ export function findFlags(a: Analysis, crop: Crop | null, s: CardSettings): Flag
     else if (quality.sharpness < THRESHOLDS.sharpness) flags.push('blurry');
     const glare = quality.irisLight > THRESHOLDS.irisLight && quality.eyeOpening >= SHUT;
     if (glare) flags.push('glare');
-    else if (eyesLookClosed(quality)) flags.push('eyes-closed');
+    if (eyesLookClosed(quality)) flags.push('eyes-closed');
     if (quality.turned > THRESHOLDS.turned) flags.push('turned');
   }
   if (face?.hairCut && !flags.includes('cut-off')) flags.push('hair-cut');

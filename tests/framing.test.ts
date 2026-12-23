@@ -72,3 +72,10 @@ describe('empty space', () => {
     expect(emptyShare({ cx: 0, cy: 1000, width: 400, angle: 0 }, photo, S)).toBeCloseTo(0.5, 1);
   });
 });
+
+test('rotated frames skip interior sampling only when all corners fit', () => {
+  const crop = { cx: 500, cy: 500, width: 200, angle: Math.PI / 4 };
+  const photo = { width: 1000, height: 1000 };
+  expect(emptyShare(crop, photo, S)).toBe(0);
+  expect(emptyShare({ ...crop, cx: 100 }, photo, S)).toBeGreaterThan(0);
+});

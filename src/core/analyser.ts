@@ -78,7 +78,7 @@ export class Analyser {
           sharpness: sharpness(pixels, MESH_SIZE),
           eyeOpening: eyeOpening(mesh),
           blink: await this.blink(mesh),
-          irisLight: irisLight(pixels, MESH_SIZE, points),
+          ...irisLight(pixels, MESH_SIZE, points),
           turned: turnAmount(mesh),
         },
         backdrop: this.backdrop(photo, face),

@@ -60,12 +60,17 @@ export function autoCrop(a: Analysis, s: CardSettings): Crop | null {
 
 /** Share of the card that falls outside the photo, 0..1. */
 export function emptyShare(crop: Crop, photo: { width: number; height: number }, s: CardSettings): number {
+  // A rectangle is convex. If its corners fit, all 1,600 sample points fit too.
+  const inside = (x: number, y: number) => {
+    const p = toPhoto({ x, y }, crop, s);
+    return p.x >= 0 && p.x <= photo.width && p.y >= 0 && p.y <= photo.height;
+  };
+  if (inside(0, 0) && inside(0, 1) && inside(1, 0) && inside(1, 1)) return 0;
   const n = 40;
   let empty = 0;
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
-      const p = toPhoto({ x: (i + 0.5) / n, y: (j + 0.5) / n }, crop, s);
-      if (p.x < 0 || p.y < 0 || p.x > photo.width || p.y > photo.height) empty++;
+      if (!inside((i + 0.5) / n, (j + 0.5) / n)) empty++;
     }
   }
   return empty / (n * n);

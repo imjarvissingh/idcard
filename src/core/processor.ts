@@ -33,6 +33,6 @@ export async function processPhoto(photo: Photo, settings: CardSettings, analyse
   const analysis = await analyser.analyse(photo);
   const crop = autoCrop(analysis, settings);
   const fill = analysis.backdrop?.colour ?? DEFAULT_FILL;
-  const jpeg = crop ? await renderCard(photo, { crop, settings, gain: 1, fill }, canvas) : null;
+  const jpeg = crop ? await renderCard(photo, { crop, settings, gain: 1, fill, balance: analysis.backdrop?.balance }, canvas) : null;
   return { analysis, jpeg };
 }
