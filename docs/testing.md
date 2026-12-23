@@ -1,7 +1,7 @@
 # What was tested, 23 December 2026
 
-Two sets were used: AI-generated portraits (CC0), and four real classes tried out on a private computer. The real
-photos are not in this repository and were not uploaded anywhere.
+Two sets were used: AI-generated portraits (CC0), and four real classes run with the app's own code outside
+the site. The real photos are not in this repository and were not put on the site.
 
 ## Four real classes
 
@@ -16,8 +16,9 @@ photos are not in this repository and were not uploaded anywhere.
 | Glasses with glare over the eyes | 2 of 4 caught, as shut eyes | 4 of 4 caught, as glare |
 | Shut eyes, head turned away | 1 of 1, 1 of 1 | 1 of 1, 1 of 1 |
 | Wall brightness, spread over all four classes (15% as shot) | 10% | 6% |
-| Eye line, spread | 0.03% | 0.03% |
 | Head size, share of card height | 61% | 59%, down to 51% for tall hair |
+
+In the new version the eye line varies by 0.03% or less of the card height within each class.
 
 The glare, hair and wall limits were set on these same photos, so expect them to do a little worse on others. Still weak:
 
