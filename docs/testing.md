@@ -74,10 +74,12 @@ Checked on the live site in Chrome with six made-up photos: JPG, PNG, HEIC and a
 blurry one. The crops, the warnings, moving a crop by hand, changing the card size, the ZIP download and the phone layout
 all worked. Each photo took about a second.
 
+The second version was checked live with two made-up photos: cropping, the glare and hair warnings, moving a crop by hand,
+the ZIP download, the credit line and the phone layout.
+
 ## Not tested yet
 
 - **Choosing or dropping a whole folder** on the live site. It is covered by tests only.
 - **A full class on a school PC.** The live check used six photos.
 - **Opening the ZIP from the live site.** It downloaded there. Its contents were checked in the tests.
 - **Safari, Firefox and Edge.**
-- **The newest version in a real browser.** It passed the automated tests only.
