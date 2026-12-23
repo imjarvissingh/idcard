@@ -26,24 +26,36 @@ const cleanPart = (part: string) => {
   return result || '_';
 };
 
+const JPEG = /\.jpe?g$/i;
+
 /**
- * Names for the ZIP: the original name and folder, always ending in .jpg.
- * Two photos that would land on the same name get " (2)", " (3)" and so on.
+ * Names for the ZIP: the original name and folder. Crops are JPEGs, so a JPEG keeps its own ending (.JPG, .jpeg)
+ * and other kinds, such as HEIC and PNG, get .jpg.
+ * Two photos that would land on the same name get " (2)", " (3)" and so on, but never a name another photo already has.
  */
 export function outputNames(items: { name: string; folder: string }[]): string[] {
-  const used = new Set<string>();
-  return items.map(({ name, folder }) => {
+  const wanted = items.map(({ name, folder }) => {
     const dir = folder.split('/').filter(Boolean).map(cleanPart);
+    const ending = JPEG.exec(name)?.[0] ?? '.jpg';
     const base = cleanPart(name.replace(/\.[^.]+$/, ''));
-    for (let n = 1; ; n++) {
-      const path = [...dir, `${base}${n > 1 ? ` (${n})` : ''}.jpg`].join('/');
-      const key = path.toLowerCase();
-      if (!used.has(key)) {
-        used.add(key);
-        return path;
-      }
-    }
+    return (n: number) => [...dir, `${base}${n > 1 ? ` (${n})` : ''}${ending}`].join('/');
   });
+  const used = new Set<string>();
+  const result: string[] = Array(items.length);
+  const claim = (i: number, n: number) => {
+    const path = wanted[i]!(n);
+    if (used.has(path.toLowerCase())) return false;
+    used.add(path.toLowerCase());
+    result[i] = path;
+    return true;
+  };
+  // Photos that can keep their exact name come first, then the ones whose ending changes, then the doubles.
+  const order = items.map((_, i) => i);
+  const kept = order.filter((i) => JPEG.test(items[i]!.name));
+  const changed = order.filter((i) => !JPEG.test(items[i]!.name));
+  const doubles = new Set([...kept, ...changed].filter((i) => !claim(i, 1)));
+  for (const i of order) if (doubles.has(i)) for (let n = 2; !claim(i, n); n++);
+  return result;
 }
 
 const csvCell = (v: string) => {

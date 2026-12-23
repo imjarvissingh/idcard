@@ -6,12 +6,20 @@ const names = (...paths: string[]) =>
 
 describe('names in the ZIP', () => {
   test('keep the original name and class folder', () => {
-    expect(names('5-D/Asha Rao.HEIC', '5-E/IMG_1.jpeg', 'scan.v2.png')).toEqual(['5-D/Asha Rao.jpg', '5-E/IMG_1.jpg', 'scan.v2.jpg']);
+    expect(names('5-D/Asha Rao.HEIC', '5-E/IMG_1.jpeg', 'scan.v2.png')).toEqual(['5-D/Asha Rao.jpg', '5-E/IMG_1.jpeg', 'scan.v2.jpg']);
   });
   test('never overwrite each other, even where capitals don’t count', () => {
     expect(names('5-D/IMG_1.jpg', '5-D/IMG_1.HEIC', '5-D/img_1.png', '5-E/IMG_1.jpg')).toEqual([
       '5-D/IMG_1.jpg', '5-D/IMG_1 (2).jpg', '5-D/img_1 (3).jpg', '5-E/IMG_1.jpg',
     ]);
+  });
+  test('a JPEG keeps its exact file name, ending included', () => {
+    const raw = ['IMG_1.JPG', 'IMG_2.jpeg', 'IMG_3.JPEG', '7 छात्र.jpg', 'student no. 9.jpg', 'IMG_1.jpeg'];
+    expect(names(...raw)).toEqual(raw);
+  });
+  test('a number added to a double never takes the name of another photo', () => {
+    expect(names('a.jpg', 'a.jpg', 'a (2).jpg')).toEqual(['a.jpg', 'a (3).jpg', 'a (2).jpg']);
+    expect(names('IMG_1.HEIC', 'IMG_1.jpg')).toEqual(['IMG_1 (2).jpg', 'IMG_1.jpg']);
   });
   test('cannot climb out of the ZIP folder', () => {
     expect(names('../../x/a.jpg')).toEqual(['_/_/x/a.jpg']);
