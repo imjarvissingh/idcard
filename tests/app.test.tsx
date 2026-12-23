@@ -33,7 +33,7 @@ const fake: Processor = {
 const urls = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
 const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test('credits the developer before and after photos are added', async () => {
   const { container } = render(<App session={new Session(fake, { urls })} save={() => {}} />);
@@ -224,4 +224,66 @@ test('a class list warns about a number used twice and never says equal counts a
   fireEvent.click(button('Preview list'));
   expect(await screen.findByText(/007 is on the list twice: Demo A and Demo B/)).toBeTruthy();
   expect(screen.getByText(/Check every name against its face/)).toBeTruthy();
+});
+
+test('mount nearby classes only and export every class without sheets', async () => {
+  const observers = new Map<Element, (near: boolean) => void>();
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: unknown[]) => void) {}
+    observe(grid: Element) {
+      observers.set(grid, near => this.callback([{ isIntersecting: near, boundingClientRect: { height: 350 } }]));
+    }
+    disconnect() {}
+  });
+  const { session, save } = open();
+  fireEvent.click(screen.getByLabelText('Photos only'));
+  session.add(Array.from({ length: 50 }, (_, i) => ({ folder: 'Class ' + i, file: file('good.jpg') })));
+  await waitFor(() => expect((button('Download 50 photos') as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect(observers.size).toBe(50));
+  const grids = [...observers.keys()];
+  observers.get(grids[0]!)!(true);
+  await waitFor(() => expect(grids[0]!.querySelector('li.card')).toBeTruthy());
+  observers.get(grids[0]!)!(false);
+  observers.get(grids[49]!)!(true);
+  await waitFor(() => expect(grids[49]!.querySelector('li.card')).toBeTruthy());
+  expect(document.querySelectorAll('li.card')).toHaveLength(1);
+  expect((grids[0] as HTMLElement).style.height).toBe('350px');
+  fireEvent.click(button('Download 50 photos'));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const contents = await save.mock.calls[0]![0].text();
+  expect(contents).toContain('Class 0/good.jpg');
+  expect(contents).toContain('Class 49/good.jpg');
+  expect(contents).not.toContain('A4 sheets');
+});
+
+test('estimate remaining work and guard the tab until cleared', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const session = new Session({ ...fake, lanes: 1, async process(f, s) {
+    if (f.name === 'z.jpg') await gate;
+    return fake.process(file('good.jpg'), s);
+  } }, { urls });
+  render(<App session={session} save={() => {}} />);
+  session.add(['a.jpg', 'b.jpg', 'z.jpg'].map(name => ({ file: file(name), folder: '' })));
+  await screen.findByText(/About .* left/);
+  const close = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  expect(close()).toBe(false);
+  release();
+  await session.settled();
+  session.clear();
+  await waitFor(() => expect(close()).toBe(true));
+});
+
+test('explain missing crops before saving even when no card has a warning', async () => {
+  const { save } = open('good.jpg', 'board.jpg', 'broken.jpg');
+  await waitFor(() => expect((button('Download 1 photo') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Download 1 photo'));
+  const ask = await screen.findByRole('alertdialog');
+  expect(ask.textContent).toContain('2 photos without a crop will be left out');
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(button('Download 1 photo', ask));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const data = await save.mock.calls[0]![0].text();
+  expect(data).toContain('No face found');
+  expect(data).toContain('Can’t open this file');
 });

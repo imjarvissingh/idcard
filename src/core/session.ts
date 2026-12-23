@@ -326,7 +326,7 @@ export class Session {
         if (jpeg) this.setDrawn(start.id, jpeg, { ...start, crop: autoCrop(analysis, settings), gain: 1, balance: undefined }, settings);
         this.edit(start.id, (i) => ({ ...i, state: 'done', analysis, captured, fileTime, crop, flags: findFlags(analysis, crop, this.settings) }));
         // Brightness is compared within a class, so it can only be settled once the class has been read.
-        if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
+        if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut(start.folder);
       } else {
         const item = this.items.find((i) => i.id === start.id);
         if (item?.crop) {
@@ -350,7 +350,7 @@ export class Session {
         if (i.url) this.urls.revokeObjectURL(i.url);
         return { ...i, state: 'failed', crop: null, jpeg: null, url: null, flags: ['unreadable'], approved: false };
       });
-      if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
+      if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut(start.folder);
     } finally {
       this.busy.delete(start.id);
       this.changed();
@@ -368,8 +368,9 @@ export class Session {
     });
   }
 
-  private evenOut() {
-    const folders = byFolder(this.items);
+  private evenOut(folder?: string) {
+    // Finishing one class cannot change another class's wall measurements.
+    const folders = byFolder(folder === undefined ? this.items : this.items.filter(i => i.folder === folder));
     const steps = new Map<number, Pick<Item, 'gain' | 'balance'>>();
     for (const group of folders.values()) {
       if (group.some((i) => i.state === 'waiting')) continue;

@@ -6,6 +6,7 @@ import type { Files, FromWorker, Job } from './messages';
 
 interface Task {
   job: Job;
+  retried?: boolean;
   resolve(value: unknown): void;
   reject(error: Error): void;
 }
@@ -99,7 +100,14 @@ export class WorkerPool implements Processor {
     lane.worker.terminate();
     const wasRunning = this.lanesList.includes(lane);
     this.lanesList = this.lanesList.filter((l) => l !== lane);
-    lane.task?.reject(new Error(reason));
+    const task = lane.task;
+    if (task && !task.retried && (task.job.kind === 'process' || task.job.kind === 'render')) {
+      // File and render options are cloned, so a fresh worker can replay the same job.
+      task.retried = true;
+      this.queue.unshift(task);
+    } else {
+      task?.reject(new Error(reason));
+    }
     lane.task = null;
     if (!wasRunning) return;
     this.addLane().then(

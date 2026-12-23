@@ -58,10 +58,10 @@ export function SettingsPanel({ settings: s, onChange }: Props) {
       />
       <Tick label="Thin grey border" on={s.border} onChange={(border) => onChange({ border })} />
       <Tick
-        label="Add A4 print sheets"
-        note={`${sheetGrid(s).perPage} photos to a page, class by class, with file names.`}
-        on={s.sheets}
-        onChange={(sheets) => onChange({ sheets })}
+        label="Photos only"
+        note={`Skip A4 sheets (${sheetGrid(s).perPage} photos per page). The check CSV is still included when needed.`}
+        on={!s.sheets}
+        onChange={(only) => onChange({ sheets: !only })}
       />
       <button class="quiet" disabled={same} onClick={() => { setCustom(false); onChange(SCHOOL_PRESET); }}>
         Back to school settings
@@ -106,7 +106,7 @@ function Share(p: { label: string; value: number; limits: { min: number; max: nu
 function Tick(p: { label: string; note?: string; on: boolean; onChange(on: boolean): void }) {
   return (
     <label class="tick">
-      <input type="checkbox" checked={p.on} onChange={(e) => p.onChange(e.currentTarget.checked)} />
+      <input type="checkbox" aria-label={p.label} checked={p.on} onChange={(e) => p.onChange(e.currentTarget.checked)} />
       <span>{p.label}{p.note && <small>{p.note}</small>}</span>
     </label>
   );

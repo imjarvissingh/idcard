@@ -34,6 +34,14 @@ export function App({ session, save }: AppProps) {
   const [listing, setListing] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
+  const prompt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Download stays in the sticky toolbar even when staff are far down the batch.
+    if (asking) {
+      prompt.current?.focus({ preventScroll: true });
+      prompt.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [asking]);
   const [zipping, setZipping] = useState(false);
   const [problem, setProblem] = useState('');
 
@@ -58,7 +66,10 @@ export function App({ session, save }: AppProps) {
   const unsaved = items.length > 0 && !downloaded;
   useEffect(() => {
     if (!unsaved) return;
-    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    const stop = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
     addEventListener('beforeunload', stop);
     return () => removeEventListener('beforeunload', stop);
   }, [unsaved]);
@@ -120,7 +131,7 @@ export function App({ session, save }: AppProps) {
               </div>
               <label class="tick"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.currentTarget.checked)} /><span>Show guides</span></label>
               <button class="quiet" onClick={() => { if (!unsaved || confirm('Clear all photos? Crops you haven’t downloaded will be lost.')) session.clear(); }}>Clear all</button>
-              <button class="main" disabled={unmatched || !canSave || pending > 0 || zipping} onClick={() => (counts.check ? setAsking(true) : void download('all'))}>
+              <button class="main" disabled={unmatched || !canSave || pending > 0 || zipping} onClick={() => (counts.check || counts['no-crop'] ? setAsking(true) : void download('all'))}>
                 {zipping ? 'Making ZIP…' : `Download ${photos(canSave)}`}
               </button>
             </div>
@@ -129,26 +140,34 @@ export function App({ session, save }: AppProps) {
             {pending > 0 && (
               <div class="progress" role="status">
                 <progress aria-label="Processed photos" value={items.length - pending} max={items.length} />
-                <span>{counts.waiting ? `Cropped ${finished} of ${items.length}` : `Updating ${photos(pending)}`}</span>
+                <span>{counts.waiting ? `Cropped ${finished} of ${items.length}` : `Updating ${photos(pending)}`}
+                  <TimeLeft key={counts.waiting ? 'crop' : 'update'} remaining={counts.waiting || pending} />
+                </span>
               </div>
             )}
 
             {asking && !unmatched && !pending && (
-              <div class="notice ask" role="alertdialog" aria-label="Download">
-                <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
-                <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
-                {counts.ready > 0 && <button onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
-                <button class="main" onClick={() => void download('all')}>Download all {canSave}</button>
+              <div ref={prompt} tabIndex={-1} class="notice ask" role="alertdialog" aria-label="Download">
+                {counts.check === 0 ? <>
+                  <p>{photos(counts['no-crop'])} without a crop will be left out. See “Photos to check.csv” in the ZIP for names and reasons.</p>
+                  <button onClick={() => { setAsking(false); setFilter('no-crop'); }}>Review missing crops</button>
+                  <button class="main" onClick={() => void download('ready')}>Download {photos(counts.ready)}</button>
+                </> : <>
+                  <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
+                  <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
+                  {counts.ready > 0 && <button onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
+                  <button class="main" onClick={() => void download('all')}>Download all {canSave}</button>
+                </>}
               </div>
             )}
 
             {folders.map(([folder, list]) => (
               <section key={folder} class="folder" aria-label={folder || 'Loose photos'}>
                 {(folder || folders.length > 1) && <h2>{folder || 'Loose photos'} <span>{photos(list.length)}</span></h2>}
-                <button class="list-open" aria-haspopup="dialog" aria-description={folder || 'Loose photos'} disabled={!!pending || zipping} onClick={() => setListing(folder)}>
+                <button class="list-open quiet" aria-haspopup="dialog" aria-description={folder || 'Loose photos'} disabled={!!pending || zipping} onClick={() => setListing(folder)}>
                   {session.roster(folder) ? 'Edit class list' : 'Class list'}
                 </button>
-                <PhotoGrid key={filter} list={list} session={session} settings={settings} adjust={setEditing} />
+                <PhotoGrid key={filter} lazy={folders.length > 5} list={list} session={session} settings={settings} adjust={setEditing} />
               </section>
             ))}
             {folders.length === 0 && <p class="empty">No photos here. <button class="quiet" onClick={() => setFilter('all')}>Show all</button></p>}
@@ -168,6 +187,16 @@ export function App({ session, save }: AppProps) {
       )}
     </div>
   );
+}
+
+function TimeLeft({ remaining }: { remaining: number }) {
+  const now = performance.now();
+  const start = useRef({ now, remaining });
+  if (remaining > start.current.remaining) start.current = { now, remaining };
+  const done = start.current.remaining - remaining;
+  if (done < 2) return <> · Estimating time…</>;
+  const seconds = Math.ceil((now - start.current.now) * remaining / done / 1000);
+  return <> · About {seconds >= 60 ? Math.ceil(seconds / 60) + ' min' : Math.max(1, seconds) + ' sec'} left</>;
 }
 
 function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void }) {
@@ -204,14 +233,32 @@ function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void
   );
 }
 
-function PhotoGrid({ list, session, settings, adjust }: {
+function PhotoGrid({ list, session, settings, adjust, lazy }: {
+  lazy: boolean;
   list: Item[]; session: Session; settings: CardSettings; adjust(id: number): void;
 }) {
   const page = usePage(list.length, list[0]?.folder || 'Loose photos');
+  const grid = useRef<HTMLUListElement>(null);
+  const [near, setNear] = useState(false);
+  const height = useRef(0);
+  const observe = lazy && typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    if (!observe) return;
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1]!;
+      // Retain the measured space when unloading cards above the viewport.
+      if (!entry.isIntersecting) height.current = entry.boundingClientRect.height;
+      setNear(entry.isIntersecting);
+    }, { rootMargin: '800px 0px' });
+    observer.observe(grid.current!);
+    return () => observer.disconnect();
+  }, [observe]);
+  const visible = !observe || near;
+  const estimate = Math.ceil(Math.min(list.length, page.end - page.start) / 6) * 350;
   return <>
     {page.controls}
-    <ul class="grid">
-      {list.slice(page.start, page.end).map(i =>
+    <ul ref={grid} class="grid" style={visible ? undefined : { height: height.current || estimate }}>
+      {visible && list.slice(page.start, page.end).map(i =>
         <Card key={i.id} item={i} session={session} settings={settings} onAdjust={adjust} />)}
     </ul>
   </>;

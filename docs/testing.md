@@ -1,3 +1,49 @@
+# Large batches without class lists
+
+Run `npm run build:standalone`, then `python -u scripts/school-batch.py --large /tmp/cards-new`.
+Use a new directory for every run. Allow about 1.3 GB for synthetic inputs and ZIPs. To compare
+with f5213ae, run this branch's script from a separate build of that revision with
+`--large /tmp/cards-old --legacy`. Add `--compare /tmp/cards-old` to the new run.
+Use the same Chromium and Pillow versions. The older 500-photo list test remains the default.
+
+Chromium 156.0.8078.79 ran headless at 1366 × 768 with two workers, a two-CPU quota and 8 GiB RAM.
+Each selection contained 2,000 distinct 3000 × 4000 JPEGs, two HEICs, a rotated JPEG, a blank photo
+and a corrupt file. Folder runs used 50 classes. The loose run selected the same files together.
+Both builds skipped sheets. Time runs from selection through saving the ZIP, including confirmation.
+The gap is the largest interval between 100 ms timer ticks, a proxy for a freeze. Peak memory sums
+Chromium process RSS every 250 ms, so shared pages can count twice. DevTools CPU throttling
+does not reproduce all aspects of slow hardware. One clean run per cell limits precision.
+
+| Selection | Total seconds | Peak MiB | Longest gap ms | Median MiB by quarter |
+| --- | ---: | ---: | ---: | --- |
+| 50 classes, f5213ae | 421.4 | 1550 | 2821 | 1159 / 1188 / 1269 / 1328 |
+| 50 classes, updated | 297.6 | 1458 | 778 | 1070 / 1090 / 1146 / 1226 |
+| Loose, f5213ae | 323.4 | 1409 | 601 | 1192 / 1224 / 1275 / 1319 |
+| Loose, updated | 278.3 | 1421 | 532 | 1207 / 1234 / 1278 / 1332 |
+| 50 classes at 4×, f5213ae | 626.2 | 1433 | 6461 | 1084 / 1168 / 1205 / 1276 |
+| 50 classes at 4×, updated | 456.8 | 1383 | 2077 | 1059 / 1097 / 1159 / 1192 |
+
+Memory rose during processing. The finished JPEGs alone total about 101 MiB. The first and last
+classes each showed 40 mounted cards after scrolling, down from 2,000. The browser runs did not
+measure repeated clear-and-reload cycles or prove the absence of leaks. The session test checks
+that clearing releases all 2,000 preview URLs. The first slowed baseline was discarded because
+a verification script rewrote three inputs while Chrome held them open. The table uses a clean repeat.
+
+Each portrait carries a unique binary strip. The verifier reads it from each cropped JPEG, checks
+the expected path, dimensions and DPI, and compares the three phone fixtures with individual exports.
+It rejects duplicate entries and missing or extra files. The baseline comparison pairs crops by raw path
+to allow for the old JPEG naming. The two omitted inputs must appear with reasons in the CSV.
+A separate test checks a PNG competing with an existing JPG and a Hindi filename.
+
+The 2,000 portraits use three generated faces with varying surrounds. Some wall samples fall inside
+the original portrait background. In the baseline, 208 loose crops differed from their grouped versions.
+For one repeated face the loose crops had a consistent central patch averaging RGB (190, 145, 127).
+Grouping darkened 208 to (177, 135, 118). This does not establish that mixed rooms are safe.
+A separate calculation passed 2,000 plain neutral wall readings at grey values 190, 210 and 230
+in alternating groups of 40 to evenGains. With constant subject exposure, grouping gave unity gain,
+while pooling changed 1,320 gains to about 1.252 or 0.85. A possible future option would skip matching
+for loose photos from different rooms. This branch keeps the existing colour rules.
+
 # Class lists and retakes
 
 ## Repeating the browser test

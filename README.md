@@ -29,6 +29,17 @@ It only crops, turns, resizes and applies one brightness step and one colour ste
 that came out more orange than the rest of the class in front of the same wall. It needs at least five photos in the folder. Where a photo ends above the head,
 the plain wall is carried on to the edge of the card. Faces are not retouched.
 
+## Crop and download without a class list
+
+Choose **Photos only** to skip A4 sheets. Add loose photos or a folder containing class folders.
+The time estimate covers the current step. A short updating step may follow cropping.
+In large batches only nearby classes load their cards. Download still covers the whole batch.
+Review warnings before saving. If a photo has no crop, the app shows how many will be left out
+and lists their names and reasons in **Photos to check.csv**.
+
+Loose photos are treated as one class for brightness and colour. For photos taken in different
+rooms, use separate folders or turn off **Even out brightness and colour** before adding files.
+
 ## Using a class list
 
 1. Add a folder per class. When cropping finishes, open **Class list** for that folder.
