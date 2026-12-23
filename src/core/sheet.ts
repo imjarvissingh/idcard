@@ -52,12 +52,21 @@ export async function renderSheet(photos: SheetPhoto[], text: SheetText, s: Card
   const top = px(MARGIN + HEADING);
   const stepY = photo.height + px(CAPTION + GAP.y);
 
-  ctx.font = `${px(2.6)}px ${FONT}`;
+  const room = photo.width + gapX * 0.8;
   photos.slice(0, cols * rows).forEach((p, i) => {
     const x = left + (i % cols) * (photo.width + gapX);
     const y = top + Math.floor(i / cols) * stepY;
     ctx.drawImage(p.image, x, y, photo.width, photo.height);
-    ctx.fillText(shorten(p.name, 26), x + photo.width / 2, y + photo.height + px(CAPTION / 2), photo.width + gapX * 0.8);
+    // Staff find a photo by this name, so it gets smaller before any of it is cut.
+    let mm = 2.6;
+    const width = (text: string) => {
+      ctx.font = `${px(mm)}px ${FONT}`;
+      return ctx.measureText(text).width;
+    };
+    while (mm > 1.8 && width(p.name) > room) mm -= 0.2;
+    let caption = p.name;
+    for (let max = [...p.name].length - 1; max > 14 && width(caption) > room; max--) caption = shorten(p.name, max);
+    ctx.fillText(caption, x + photo.width / 2, y + photo.height + px(CAPTION / 2), room);
   });
   const blob = await page.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
   return setJpegDpi(new Uint8Array(await blob.arrayBuffer()), s.dpi);
