@@ -1,0 +1,32 @@
+{
+  "name": "idcard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crops batches of student photos to one consistent ID card frame, entirely in the browser",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:standalone": "tsc && vite build --mode standalone",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "evaluate": "vitest run"
+  },
+  "dependencies": {
+    "client-zip": "^2.6.0",
+    "libheif-js": "^1.23.7",
+    "onnxruntime-web": "^1.31.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@testing-library/preact": "^3.2.6",
+    "@types/node": "^26.6.12",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

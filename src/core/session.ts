@@ -1,0 +1,331 @@
+import { downloadZip } from 'client-zip';
+import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
+import { findFlags, FLAG_TEXT } from './flags';
+import { autoCrop } from './framing';
+import { evenGains } from './pixels';
+import { DEFAULT_FILL, type Preview, type Processor } from './processor';
+import { cleanSettings } from './settings';
+import { sheetGrid } from './sheet';
+import type { Analysis, CardSettings, Crop, FlagCode } from './types';
+
+export interface Item {
+  id: number;
+  file: File;
+  name: string;
+  folder: string;
+  state: 'waiting' | 'done' | 'failed';
+  analysis: Analysis | null;
+  crop: Crop | null;
+  /** True once staff placed the frame themselves. Setting changes then leave it where it is. */
+  byHand: boolean;
+  gain: number;
+  flags: FlagCode[];
+  /** Staff looked at the warnings and said the photo is fine. */
+  approved: boolean;
+  leftOut: boolean;
+  jpeg: Blob | null;
+  url: string | null;
+}
+
+export type Group = 'waiting' | 'ready' | 'check' | 'no-crop' | 'left-out';
+
+export function groupOf(i: Item): Group {
+  if (i.leftOut) return 'left-out';
+  if (i.state === 'waiting') return 'waiting';
+  if (!i.crop) return 'no-crop';
+  return i.flags.length && !i.approved ? 'check' : 'ready';
+}
+
+export interface Snapshot {
+  items: readonly Item[];
+  settings: CardSettings;
+  /** Photos still being cropped, brightened or redrawn. */
+  pending: number;
+  /** Files that weren't photos in the last batch added. */
+  skipped: string[];
+  downloaded: boolean;
+}
+
+export interface SessionOptions {
+  urls?: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>;
+  settings?: Partial<CardSettings> | null;
+}
+
+/** Holds one batch of photos and keeps every crop in step with the settings. */
+export class Session {
+  private items: Item[] = [];
+  private settings: CardSettings;
+  private drawn = new Map<number, string>();
+  private keys = new WeakMap<Item, { settings: CardSettings; key: string }>();
+  private busy = new Set<number>();
+  private failedKeys = new Map<number, string>();
+  private skipped: string[] = [];
+  private downloaded = false;
+  private nextId = 1;
+  private listeners = new Set<() => void>();
+  private view: Snapshot;
+  private announced = false;
+  private idle: (() => void)[] = [];
+  private urls: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>;
+
+  constructor(private processor: Processor, options: SessionOptions = {}) {
+    this.settings = cleanSettings(options.settings);
+    this.urls = options.urls ?? URL;
+    this.view = this.snapshot();
+  }
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+  get = () => this.view;
+
+  /** Resolves once nothing is left to crop or redraw. */
+  settled(): Promise<void> {
+    return this.pendingCount() === 0 ? Promise.resolve() : new Promise((r) => this.idle.push(r));
+  }
+
+  add(picked: Picked[]) {
+    this.skipped = [];
+    const added: Item[] = [];
+    for (const { file, folder } of picked) {
+      if (isJunk(file.name)) continue;
+      if (!isPhoto(file)) {
+        this.skipped.push(file.name);
+        continue;
+      }
+      added.push({
+        id: this.nextId++, file, name: file.name, folder, state: 'waiting', analysis: null, crop: null, byHand: false,
+        gain: 1, flags: [], approved: false, leftOut: false, jpeg: null, url: null,
+      });
+    }
+    added.sort((a, b) => byName(a.folder, b.folder) || byName(a.name, b.name));
+    this.items = [...this.items, ...added];
+    if (added.length) this.downloaded = false;
+    this.changed();
+    this.pump();
+  }
+
+  update(settings: Partial<CardSettings>) {
+    this.settings = cleanSettings({ ...this.settings, ...settings });
+    this.failedKeys.clear();
+    this.items = this.items.map((i) => {
+      if (!i.analysis || i.state !== 'done') return i;
+      const crop = i.byHand ? i.crop : autoCrop(i.analysis, this.settings);
+      return { ...i, crop, flags: findFlags(i.analysis, crop, this.settings) };
+    });
+    this.evenOut();
+    this.downloaded = false;
+    this.changed();
+    this.pump();
+  }
+
+  /** Saves a frame placed by hand. Null goes back to the automatic one. */
+  setCrop(id: number, crop: Crop | null) {
+    this.edit(id, (i) => {
+      if (!i.analysis || i.state !== 'done') return i;
+      const next = crop ?? autoCrop(i.analysis, this.settings);
+      return { ...i, crop: next, byHand: !!crop, approved: !!crop, flags: findFlags(i.analysis, next, this.settings) };
+    });
+    this.pump();
+  }
+
+  approve(id: number, approved = true) {
+    this.edit(id, (i) => ({ ...i, approved }));
+  }
+
+  leaveOut(id: number, leftOut = true) {
+    this.edit(id, (i) => ({ ...i, leftOut }));
+    this.pump();
+  }
+
+  clear() {
+    for (const i of this.items) if (i.url) this.urls.revokeObjectURL(i.url);
+    this.items = [];
+    this.drawn.clear();
+    this.failedKeys.clear();
+    this.skipped = [];
+    this.downloaded = false;
+    this.changed();
+  }
+
+  preview(id: number): Promise<Preview> {
+    const item = this.items.find((i) => i.id === id);
+    return item ? this.processor.preview(item.file) : Promise.reject(new Error('This photo was removed'));
+  }
+
+  /** The ZIP, with class folders kept. `all` also takes photos that still have warnings. */
+  async zip(which: 'ready' | 'all'): Promise<{ blob: Blob; count: number }> {
+    await this.settled();
+    const take = this.items.filter((i) => i.jpeg && (groupOf(i) === 'ready' || (which === 'all' && groupOf(i) === 'check')));
+    const names = outputNames(take);
+    const files: { name: string; input: Blob | string; lastModified?: Date }[] = take.map((i, n) => ({ name: names[n]!, input: i.jpeg! }));
+
+    if (this.settings.sheets) files.push(...(await this.sheets(take)));
+
+    // A list staff can work through when they call students back for a retake.
+    const listed = this.items.filter((i) => groupOf(i) !== 'ready');
+    if (listed.length) {
+      const included = new Set(take);
+      files.push({
+        name: 'Photos to check.csv',
+        input: toCsv([
+          ['Folder', 'Photo', 'Reason', 'In this ZIP'],
+          ...listed.map((i) => [i.folder, i.name, reasonFor(i), included.has(i) ? 'Yes' : 'No']),
+        ]),
+      });
+    }
+    const blob = await downloadZip(files).blob();
+    this.downloaded = true;
+    this.changed();
+    return { blob, count: take.length };
+  }
+
+  /** A4 pages of the same photos, a set for each class. */
+  private async sheets(take: Item[]) {
+    const settings = this.settings;
+    const { perPage } = sheetGrid(settings);
+    const classes = new Map<string, Item[]>();
+    for (const i of take) classes.set(i.folder, [...(classes.get(i.folder) ?? []), i]);
+    const jobs = [...classes].flatMap(([folder, list]) => {
+      const pages = Math.ceil(list.length / perPage);
+      return Array.from({ length: pages }, (_, n) => ({ folder, page: n + 1, pages, list: list.slice(n * perPage, (n + 1) * perPage) }));
+    });
+    const names = outputNames(jobs.map((j) => ({ folder: 'A4 sheets', name: `${j.folder.replaceAll('/', '_') || 'Photos'}_A4_sheet_${j.page}.jpg` })));
+    return Promise.all(
+      jobs.map(async (j, n) => {
+        const text = { title: j.folder || 'ID card photos', page: j.page, pages: j.pages };
+        const jpeg = await this.processor.sheet(j.list.map((i) => ({ jpeg: i.jpeg!, name: i.name })), text, settings);
+        return { name: names[n]!, input: new Blob([jpeg as BlobPart]) };
+      }),
+    );
+  }
+
+  // --- keeping crops up to date -------------------------------------------------------------
+
+  /** Describes exactly what a finished crop should look like. A different key means it must be redrawn. */
+  private keyFor(i: Item, settings = this.settings): string {
+    const known = this.keys.get(i);
+    if (known?.settings === settings) return known.key;
+    const { widthMm, heightMm, dpi, border } = settings;
+    const key = JSON.stringify([i.crop, i.gain, widthMm, heightMm, dpi, border]);
+    this.keys.set(i, { settings, key });
+    return key;
+  }
+
+  private isStale(i: Item) {
+    if (i.leftOut || !i.crop) return false;
+    const key = this.keyFor(i);
+    return this.drawn.get(i.id) !== key && this.failedKeys.get(i.id) !== key;
+  }
+
+  private pendingCount() {
+    return this.items.filter((i) => i.state === 'waiting' || this.isStale(i) || (this.busy.has(i.id) && !i.leftOut)).length;
+  }
+
+  private pump() {
+    for (const first of [true, false]) {
+      for (const i of this.items) {
+        if (this.busy.size >= this.processor.lanes) return;
+        if (this.busy.has(i.id)) continue;
+        if (first ? i.state === 'waiting' : i.state === 'done' && this.isStale(i)) void this.work(i);
+      }
+    }
+    if (this.pendingCount() === 0) for (const done of this.idle.splice(0)) done();
+  }
+
+  private async work(start: Item) {
+    this.busy.add(start.id);
+    const settings = this.settings;
+    try {
+      if (start.state === 'waiting') {
+        const { analysis, jpeg } = await this.processor.process(start.file, settings);
+        const crop = autoCrop(analysis, this.settings);
+        if (jpeg) this.setDrawn(start.id, jpeg, { ...start, crop: autoCrop(analysis, settings), gain: 1 }, settings);
+        this.edit(start.id, (i) => ({ ...i, state: 'done', analysis, crop, flags: findFlags(analysis, crop, this.settings) }));
+        // Brightness is compared within a class, so it can only be settled once the class has been read.
+        if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
+      } else {
+        const item = this.items.find((i) => i.id === start.id);
+        if (item?.crop) {
+          const fill = item.analysis?.backdrop?.colour ?? DEFAULT_FILL;
+          const key = this.keyFor(item);
+          try {
+            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill });
+            this.setDrawn(item.id, jpeg, item, settings);
+          } catch (error) {
+            // Don't ship a crop that no longer matches what staff asked for.
+            this.failedKeys.set(item.id, key);
+            throw error;
+          }
+        }
+      }
+    } catch {
+      this.edit(start.id, (i) => {
+        if (i.url) this.urls.revokeObjectURL(i.url);
+        return { ...i, state: 'failed', crop: null, jpeg: null, url: null, flags: ['unreadable'], approved: false };
+      });
+      if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
+    } finally {
+      this.busy.delete(start.id);
+      this.changed();
+      this.pump();
+    }
+  }
+
+  private setDrawn(id: number, jpeg: Uint8Array, from: Item, settings: CardSettings) {
+    const key = this.keyFor(from, settings);
+    this.edit(id, (i) => {
+      if (i.url) this.urls.revokeObjectURL(i.url);
+      this.drawn.set(id, key);
+      const blob = new Blob([jpeg as BlobPart], { type: 'image/jpeg' });
+      return { ...i, jpeg: blob, url: this.urls.createObjectURL(blob) };
+    });
+  }
+
+  private evenOut() {
+    const folders = new Map<string, Item[]>();
+    for (const i of this.items) folders.set(i.folder, [...(folders.get(i.folder) ?? []), i]);
+    const gains = new Map<number, number>();
+    for (const group of folders.values()) {
+      if (group.some((i) => i.state === 'waiting')) continue;
+      const g = this.settings.evenBrightness ? evenGains(group.map((i) => i.analysis?.backdrop ?? null)) : group.map(() => 1);
+      group.forEach((i, n) => gains.set(i.id, g[n]!));
+    }
+    this.items = this.items.map((i) => {
+      const gain = gains.get(i.id);
+      return gain === undefined || gain === i.gain ? i : { ...i, gain };
+    });
+  }
+
+  private edit(id: number, change: (i: Item) => Item) {
+    this.items = this.items.map((i) => (i.id === id ? change(i) : i));
+    this.changed();
+  }
+
+  private snapshot(): Snapshot {
+    return {
+      items: this.items, settings: this.settings, pending: this.pendingCount(), skipped: this.skipped, downloaded: this.downloaded,
+    };
+  }
+
+  private changed() {
+    if (this.announced) return;
+    this.announced = true;
+    // Many photos can finish at once. The screen hears about them together.
+    queueMicrotask(() => {
+      this.announced = false;
+      this.view = this.snapshot();
+      for (const fn of this.listeners) fn();
+    });
+  }
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+function reasonFor(i: Item): string {
+  const reasons = i.flags.map((f) => FLAG_TEXT[f].label);
+  if (i.leftOut) reasons.unshift('Left out by staff');
+  return reasons.join('; ');
+}
+

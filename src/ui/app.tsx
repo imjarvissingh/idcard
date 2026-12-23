@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useSyncExternalStore } from 'preact/compat';
+import { fromDrop, fromInput, type Picked } from '../core/files';
+import { groupOf, type Group, type Session } from '../core/session';
+import { Card } from './card';
+import { Editor } from './editor';
+import { SettingsPanel } from './settings-panel';
+
+type Filter = 'all' | Group;
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'ready', label: 'Ready' },
+  { id: 'check', label: 'Check' },
+  { id: 'no-crop', label: 'No crop' },
+  { id: 'left-out', label: 'Left out' },
+];
+
+const photos = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
+
+export interface AppProps {
+  session: Session;
+  /** Hands the finished ZIP to the browser. */
+  save(blob: Blob, name: string): void;
+}
+
+export function App({ session, save }: AppProps) {
+  const { items, settings, pending, skipped, downloaded } = useSyncExternalStore(session.subscribe, session.get);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [guides, setGuides] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [zipping, setZipping] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  const counts = useMemo(() => {
+    const c: Record<Filter, number> = { all: items.length, waiting: 0, ready: 0, check: 0, 'no-crop': 0, 'left-out': 0 };
+    for (const i of items) c[groupOf(i)]++;
+    return c;
+  }, [items]);
+
+  const folders = useMemo(() => {
+    const shown = new Map<string, typeof items[number][]>();
+    for (const i of items) {
+      if (filter !== 'all' && groupOf(i) !== filter) continue;
+      const list = shown.get(i.folder);
+      if (list) list.push(i);
+      else shown.set(i.folder, [i]);
+    }
+    return [...shown];
+  }, [items, filter]);
+
+  // Crops live only in this tab, so closing it by accident would lose them.
+  const unsaved = items.length > 0 && !downloaded;
+  useEffect(() => {
+    if (!unsaved) return;
+    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', stop);
+    return () => removeEventListener('beforeunload', stop);
+  }, [unsaved]);
+
+  const add = (picked: Picked[]) => {
+    setProblem(picked.length ? '' : 'There were no files in that folder.');
+    session.add(picked);
+  };
+
+  const download = async (which: 'ready' | 'all') => {
+    setAsking(false);
+    setZipping(true);
+    setProblem('');
+    try {
+      const { blob } = await session.zip(which);
+      const d = new Date();
+      const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+      save(blob, `id-card-photos-${day}.zip`);
+    } catch {
+      setProblem('The ZIP could not be made. Try again, or download one class at a time.');
+    } finally {
+      setZipping(false);
+    }
+  };
+
+  const edited = items.find((i) => i.id === editing);
+  const finished = items.length - counts.waiting;
+  const canSave = counts.ready + counts.check;
+
+  return (
+    <div class={`app${guides ? ' guides-on' : ''}`}>
+      <header class="top">
+        <h1>ID card photos</h1>
+        <p>Photos stay on this computer. Nothing is uploaded.</p>
+      </header>
+
+      <SettingsPanel settings={settings} onChange={(s) => session.update(s)} />
+
+      <main>
+        <DropArea small={items.length > 0} onPick={add} />
+        {problem && <p class="notice bad" role="alert">{problem}</p>}
+        {skipped.length > 0 && (
+          <p class="notice">
+            Skipped {skipped.length} {skipped.length === 1 ? 'file that isn’t a photo' : 'files that aren’t photos'}: {skipped.slice(0, 3).join(', ')}
+            {skipped.length > 3 && ` and ${skipped.length - 3} more`}
+          </p>
+        )}
+
+        {items.length > 0 && (
+          <>
+            <div class="bar">
+              <div class="filters" role="group" aria-label="Show">
+                {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0 || filter === f.id).map((f) => (
+                  <button key={f.id} class={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                    {f.label} <b>{counts[f.id]}</b>
+                  </button>
+                ))}
+              </div>
+              <label class="tick"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.currentTarget.checked)} /><span>Show guides</span></label>
+              <button class="quiet" onClick={() => { if (!unsaved || confirm('Clear all photos? Crops you haven’t downloaded will be lost.')) session.clear(); }}>Clear all</button>
+              <button class="main" disabled={!canSave || pending > 0 || zipping} onClick={() => (counts.check ? setAsking(true) : void download('all'))}>
+                {zipping ? 'Making ZIP…' : `Download ${photos(canSave)}`}
+              </button>
+            </div>
+
+            {pending > 0 && (
+              <div class="progress" role="status">
+                <progress value={items.length - pending} max={items.length} />
+                <span>{counts.waiting ? `Cropped ${finished} of ${items.length}` : `Updating ${photos(pending)}`}</span>
+              </div>
+            )}
+
+            {asking && (
+              <div class="notice ask" role="alertdialog" aria-label="Download">
+                <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
+                <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
+                {counts.ready > 0 && <button onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
+                <button class="main" onClick={() => void download('all')}>Download all {canSave}</button>
+              </div>
+            )}
+
+            {folders.map(([folder, list]) => (
+              <section key={folder} class="folder" aria-label={folder || 'Loose photos'}>
+                {(folder || folders.length > 1) && <h2>{folder || 'Loose photos'} <span>{photos(list.length)}</span></h2>}
+                <ul class="grid">
+                  {list.map((i) => <Card key={i.id} item={i} session={session} settings={settings} onAdjust={setEditing} />)}
+                </ul>
+              </section>
+            ))}
+            {folders.length === 0 && <p class="empty">No photos here. <button class="quiet" onClick={() => setFilter('all')}>Show all</button></p>}
+          </>
+        )}
+      </main>
+
+      {edited?.analysis && (
+        <Editor
+          key={edited.id} item={edited} settings={settings} load={() => session.preview(edited.id)}
+          onClose={() => setEditing(null)}
+          onSave={(crop) => { session.setCrop(edited.id, crop); setEditing(null); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void }) {
+  const [over, setOver] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  const pick = (e: { currentTarget: HTMLInputElement }) => {
+    onPick(fromInput(e.currentTarget.files ?? []));
+    // Lets the same files be chosen again.
+    e.currentTarget.value = '';
+  };
+
+  useEffect(() => {
+    // A photo dropped beside the box would otherwise replace the page and lose the batch.
+    const block = (e: DragEvent) => e.preventDefault();
+    addEventListener('dragover', block);
+    addEventListener('drop', block);
+    return () => { removeEventListener('dragover', block); removeEventListener('drop', block); };
+  }, []);
+
+  return (
+    <div
+      class={`drop${small ? ' small' : ''}${over ? ' over' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={async (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer) onPick(await fromDrop(e.dataTransfer)); }}
+    >
+      <p><strong>{small ? 'Add more photos' : 'Drop student photos or class folders here'}</strong>{!small && <span>JPG, PNG and iPhone HEIC. Class folders stay as they are.</span>}</p>
+      <button class={small ? '' : 'main'} onClick={() => files.current!.click()}>Choose photos</button>
+      <button onClick={() => folder.current!.click()}>Choose folder</button>
+      <input ref={files} type="file" multiple hidden accept="image/*,.heic,.heif" aria-label="Choose photos" onChange={pick} />
+      <input ref={folder} type="file" hidden aria-label="Choose folder" {...{ webkitdirectory: true }} onChange={pick} />
+    </div>
+  );
+}

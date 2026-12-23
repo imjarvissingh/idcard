@@ -1,0 +1,58 @@
+import { describe, expect, test } from 'vitest';
+import { centredCrop, emptyShare, frameFace, toCard, toPhoto } from '../src/core/framing';
+import { cleanSettings, outputSize, SCHOOL_PRESET as S } from '../src/core/settings';
+import type { Face } from '../src/core/types';
+
+const face = (over: Partial<Face> = {}): Face => ({
+  eyes: { x: 700, y: 900 }, centreX: { x: 700, y: 950 }, tilt: 0, headHeight: 600, outline: [], ...over,
+});
+
+/** The same head, turned about its eyes. */
+const turned = (tilt: number): Face =>
+  face({ tilt, centreX: { x: 700 - 50 * Math.sin(tilt), y: 900 + 50 * Math.cos(tilt) } });
+
+describe('card size', () => {
+  test('35 x 45 mm at 300 DPI is the size of the school’s earlier crops', () => {
+    expect(outputSize(S)).toEqual({ width: 413, height: 531 });
+  });
+  test('bad saved settings fall back to safe ones', () => {
+    expect(cleanSettings({ widthMm: NaN, headSize: 9, dpi: -5, border: 'yes' as never })).toEqual({ ...S, headSize: 0.85, dpi: 150 });
+    expect(cleanSettings(null)).toEqual(S);
+  });
+});
+
+describe('placing the frame', () => {
+  test.each([0, 0.2, -0.35, Math.PI / 2, Math.PI])('puts eyes and centre in the same place at a tilt of %f', (tilt) => {
+    const f = turned(tilt);
+    const crop = frameFace(f, S);
+    const eyes = toCard(f.eyes, crop, S);
+    expect(eyes.x).toBeCloseTo(0.5, 6);
+    expect(eyes.y).toBeCloseTo(S.eyeLine, 6);
+    expect(toCard(f.centreX, crop, S).x).toBeCloseTo(0.5, 6);
+  });
+  test('gives near and far students the same head size', () => {
+    for (const headHeight of [150, 600, 2400]) {
+      const crop = frameFace(face({ headHeight }), S);
+      const top = toCard({ x: 700, y: 900 }, crop, S);
+      const bottom = toCard({ x: 700, y: 900 + headHeight }, crop, S);
+      expect(bottom.y - top.y).toBeCloseTo(S.headSize, 6);
+    }
+  });
+  test('leaves the tilt alone when straightening is off', () => {
+    expect(frameFace(turned(0.3), { ...S, straighten: false }).angle).toBe(0);
+  });
+  test('card and photo positions convert both ways', () => {
+    const crop = { cx: 300, cy: 500, width: 200, angle: 0.4 };
+    const p = toCard(toPhoto({ x: 0.2, y: 0.9 }, crop, S), crop, S);
+    expect(p.x).toBeCloseTo(0.2);
+    expect(p.y).toBeCloseTo(0.9);
+  });
+});
+
+describe('empty space', () => {
+  test('is none for a frame inside the photo and measured when it hangs over', () => {
+    const photo = { width: 1000, height: 2000 };
+    expect(emptyShare(centredCrop(photo, S), photo, S)).toBe(0);
+    expect(emptyShare({ cx: 0, cy: 1000, width: 400, angle: 0 }, photo, S)).toBeCloseTo(0.5, 1);
+  });
+});

@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# This project
+node_modules/
+dist/
+dist-standalone/
+*.local
+
+# Student photos must never be committed. Only the made-up test photos are allowed.
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.HEIC
+*.zip
+!tests/fixtures/*
+!docs/*.jpg

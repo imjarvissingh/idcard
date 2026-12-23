@@ -1,0 +1,52 @@
+import type { CardSettings } from './types';
+
+/**
+ * The school's ID card photo: 35 x 45 mm at 300 DPI (413 x 531 px).
+ * Head size and eye line match the school's earlier 35 x 45 mm crops.
+ */
+export const SCHOOL_PRESET: CardSettings = {
+  widthMm: 35,
+  heightMm: 45,
+  dpi: 300,
+  headSize: 0.61,
+  eyeLine: 0.38,
+  straighten: true,
+  evenBrightness: true,
+  border: true,
+  sheets: true,
+};
+
+export const LIMITS = {
+  mm: { min: 15, max: 120 },
+  dpi: { min: 150, max: 600 },
+  headSize: { min: 0.4, max: 0.85 },
+  eyeLine: { min: 0.25, max: 0.55 },
+} as const;
+
+export function outputSize(s: Pick<CardSettings, 'widthMm' | 'heightMm' | 'dpi'>) {
+  return {
+    width: Math.round((s.widthMm / 25.4) * s.dpi),
+    height: Math.round((s.heightMm / 25.4) * s.dpi),
+  };
+}
+
+const clamp = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+/** Makes any saved or typed settings safe to use. */
+export function cleanSettings(input: Partial<CardSettings> | null | undefined): CardSettings {
+  const p = SCHOOL_PRESET;
+  const s = input ?? {};
+  const flag = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  return {
+    widthMm: clamp(s.widthMm, LIMITS.mm.min, LIMITS.mm.max, p.widthMm),
+    heightMm: clamp(s.heightMm, LIMITS.mm.min, LIMITS.mm.max, p.heightMm),
+    dpi: Math.round(clamp(s.dpi, LIMITS.dpi.min, LIMITS.dpi.max, p.dpi)),
+    headSize: clamp(s.headSize, LIMITS.headSize.min, LIMITS.headSize.max, p.headSize),
+    eyeLine: clamp(s.eyeLine, LIMITS.eyeLine.min, LIMITS.eyeLine.max, p.eyeLine),
+    straighten: flag(s.straighten, p.straighten),
+    evenBrightness: flag(s.evenBrightness, p.evenBrightness),
+    border: flag(s.border, p.border),
+    sheets: flag(s.sheets, p.sheets),
+  };
+}

@@ -1,0 +1,130 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Processor } from '../src/core/processor';
+import { Session } from '../src/core/session';
+import type { Analysis } from '../src/core/types';
+import { App } from '../src/ui/app';
+
+// The screens, driven the way staff use them. Photo work is replaced by instant made-up results.
+const face = (over: Partial<Analysis> = {}): Analysis => ({
+  width: 1000, height: 1400, faceCount: 1,
+  face: { eyes: { x: 500, y: 600 }, centreX: { x: 500, y: 640 }, tilt: 0, headHeight: 400, outline: [{ x: 500, y: 700 }] },
+  quality: { sharpness: 200, eyeOpening: 0.3, blink: 0.1, turned: 0 },
+  backdrop: null,
+  ...over,
+});
+const RESULTS: Record<string, Analysis> = {
+  'good.jpg': face(),
+  'blink.jpg': face({ quality: { sharpness: 200, eyeOpening: 0.05, blink: 0.7, turned: 0 } }),
+  'board.jpg': face({ face: null, quality: null, faceCount: 0 }),
+};
+const fake: Processor = {
+  lanes: 2,
+  async process(file) {
+    const analysis = RESULTS[file.name];
+    if (!analysis) throw new Error('unreadable');
+    return { analysis, jpeg: analysis.face ? new Uint8Array([1, 2, 3]) : null };
+  },
+  render: async () => new Uint8Array([4, 5, 6]),
+  sheet: async () => new Uint8Array([7]),
+  preview: async () => ({ image: { close() {} } as ImageBitmap, scale: 1 }),
+};
+const urls = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
+const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+
+afterEach(cleanup);
+
+function open(...names: string[]) {
+  const session = new Session(fake, { urls });
+  const save = vi.fn();
+  render(<App session={session} save={save} />);
+  if (names.length) fireEvent.change(document.querySelector('input[aria-label="Choose photos"]')!, { target: { files: names.map(file) } });
+  return { session, save };
+}
+const card = (name: string) => screen.getByTitle(name).closest('li')!;
+const button = (name: RegExp | string, inside: HTMLElement = document.body) => within(inside).getByRole('button', { name });
+
+describe('staff screens', () => {
+  test('start with one clear place to add photos', () => {
+    open();
+    expect(screen.getByText('Drop student photos or class folders here')).toBeTruthy();
+    expect(screen.queryByText(/^Download/)).toBeNull();
+  });
+
+  test('say what is wrong with each photo and count them', async () => {
+    open('good.jpg', 'blink.jpg', 'board.jpg', 'broken.jpg');
+    await waitFor(() => expect(within(card('broken.jpg')).getByText('Can’t open this file')).toBeTruthy());
+    expect(within(card('blink.jpg')).getByText('Eyes may be closed')).toBeTruthy();
+    expect(within(card('board.jpg')).getByText('No face found')).toBeTruthy();
+    expect(button(/^No crop/).textContent).toBe('No crop 2');
+    fireEvent.click(button(/^Check/));
+    expect(screen.queryByTitle('good.jpg')).toBeNull();
+    expect(card('blink.jpg')).toBeTruthy();
+  });
+
+  test('ask before downloading photos that still have a warning', async () => {
+    const { save } = open('good.jpg', 'blink.jpg');
+    await waitFor(() => expect((button('Download 2 photos') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Download 2 photos'));
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(button('Download 1 photo without warnings'));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![1]).toMatch(/^id-card-photos-\d{4}-\d\d-\d\d\.zip$/);
+  });
+
+  test('download at once when everything is fine', async () => {
+    const { save } = open('good.jpg', 'blink.jpg');
+    await waitFor(() => button('Looks fine'));
+    fireEvent.click(button('Looks fine'));
+    await waitFor(() => expect(screen.queryByText('Eyes may be closed')).toBeNull());
+    fireEvent.click(button('Download 2 photos'));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  });
+
+  test('move a crop by hand and save it', async () => {
+    const { session } = open('good.jpg');
+    await waitFor(() => button('Adjust'));
+    const before = session.get().items[0]!.crop!;
+    fireEvent.click(button('Adjust'));
+    const dialog = screen.getByLabelText('Adjust good.jpg');
+    await waitFor(() => expect((button('Save crop', dialog) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.keyDown(within(dialog).getByRole('application'), { key: 'ArrowRight' });
+    fireEvent.input(within(dialog).getByLabelText(/^Tilt/), { target: { value: '10' } });
+    fireEvent.click(button('Save crop', dialog));
+    await waitFor(() => expect(session.get().items[0]!.byHand).toBe(true));
+    const after = session.get().items[0]!.crop!;
+    // Photo pushed right, so the frame sits further left on it.
+    expect(after.cx).toBeLessThan(before.cx);
+    expect(after.angle).toBeCloseTo((10 * Math.PI) / 180);
+    expect(document.querySelector('dialog')).toBeNull();
+  });
+
+  test('place a frame by hand where no face was found', async () => {
+    const { session } = open('board.jpg');
+    await waitFor(() => button('Place frame'));
+    fireEvent.click(button('Place frame'));
+    await waitFor(() => expect((button('Save crop') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Save crop'));
+    await waitFor(() => expect(session.get().items[0]!.jpeg).not.toBeNull());
+    expect(button(/^Ready/).textContent).toBe('Ready 1');
+  });
+
+  test('leave a photo out and put it back', async () => {
+    open('good.jpg');
+    await waitFor(() => button('Leave out'));
+    fireEvent.click(button('Leave out'));
+    await waitFor(() => expect((button('Download 0 photos') as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(button('Put back'));
+    await waitFor(() => button('Download 1 photo'));
+  });
+
+  test('change the card size and go back to the school’s', async () => {
+    const { session } = open();
+    fireEvent.change(screen.getByLabelText('Photo size'), { target: { value: 'small' } });
+    await waitFor(() => expect(session.get().settings).toMatchObject({ widthMm: 25, heightMm: 35 }));
+    expect(screen.getByText('295 × 413 pixels, JPG')).toBeTruthy();
+    fireEvent.click(button('Back to school settings'));
+    await waitFor(() => expect(screen.getByText('413 × 531 pixels, JPG')).toBeTruthy());
+  });
+});

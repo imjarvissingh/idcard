@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { centredCrop, cropHeight } from '../core/framing';
+import type { Item } from '../core/session';
+import type { Preview } from '../core/processor';
+import type { CardSettings, Crop } from '../core/types';
+
+interface Props {
+  item: Item;
+  settings: CardSettings;
+  load(): Promise<Preview>;
+  onSave(crop: Crop | null): void;
+  onClose(): void;
+}
+
+const VIEW = { width: 560, height: 600 };
+const DEG = Math.PI / 180;
+
+export function Editor({ item, settings, load, onSave, onClose }: Props) {
+  const photo = item.analysis!;
+  const start = item.crop ?? centredCrop(photo, settings);
+  const [crop, setCrop] = useState<Crop>(start);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [error, setError] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+
+  // Size 100 is the frame the editor opened with.
+  const size = Math.round((start.width / crop.width) * 100);
+  const cardH = cropHeight(crop, settings);
+  const frameH = Math.min(VIEW.height * 0.82, (VIEW.width * 0.78 * cardH) / crop.width);
+  const frameW = (frameH * crop.width) / cardH;
+  /** Screen pixels per photo pixel. */
+  const zoom = frameW / crop.width;
+
+  useEffect(() => {
+    const d = dialog.current!;
+    if (d.showModal) d.showModal();
+    else d.setAttribute('open', '');
+    let live = true;
+    let image: ImageBitmap | null = null;
+    load().then(
+      (p) => {
+        image = p.image;
+        if (live) setPreview(p);
+        else p.image.close?.();
+      },
+      () => live && setError(true),
+    );
+    return () => {
+      live = false;
+      image?.close?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const c = canvas.current;
+    const ctx = c?.getContext('2d');
+    if (!c || !ctx || !preview) return;
+    const sharp = Math.min(2, window.devicePixelRatio || 1);
+    c.width = VIEW.width * sharp;
+    c.height = VIEW.height * sharp;
+    ctx.scale(sharp, sharp);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.save();
+    ctx.translate(VIEW.width / 2, VIEW.height / 2);
+    ctx.rotate(-crop.angle);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-crop.cx, -crop.cy);
+    ctx.drawImage(preview.image, 0, 0, photo.width, photo.height);
+    ctx.restore();
+  }, [preview, crop, zoom]);
+
+  /** Moves the photo under the frame by a distance on screen. */
+  const move = (dx: number, dy: number) =>
+    setCrop((c) => {
+      const cos = Math.cos(c.angle);
+      const sin = Math.sin(c.angle);
+      return { ...c, cx: c.cx - (dx * cos - dy * sin) / zoom, cy: c.cy - (dx * sin + dy * cos) / zoom };
+    });
+  const resize = (percent: number) =>
+    setCrop((c) => ({ ...c, width: start.width / (Math.min(400, Math.max(25, percent)) / 100) }));
+
+  const keys = (e: KeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 2;
+    const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (by) {
+      e.preventDefault();
+      move(by[0]!, by[1]!);
+    }
+  };
+
+  const left = (VIEW.width - frameW) / 2;
+  const top = (VIEW.height - frameH) / 2;
+  const eyes = top + settings.eyeLine * frameH;
+  const headTop = eyes - settings.headSize * frameH * 0.49;
+
+  return (
+    <dialog ref={dialog} class="editor" aria-label={`Adjust ${item.name}`} onClose={onClose}>
+      <header>
+        <h2>{item.name}</h2>
+        <p>Drag the photo until the eyes sit on the line and the chin touches the lower mark.</p>
+      </header>
+      <div
+        class="stage" tabIndex={0} role="application" aria-label="Photo. Drag it, or use the arrow keys to move it."
+        onKeyDown={keys}
+        onWheel={(e) => { e.preventDefault(); resize(size * Math.exp(-e.deltaY / 600)); }}
+        onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const shown = e.currentTarget.getBoundingClientRect().width || VIEW.width;
+          const k = VIEW.width / shown;
+          move((e.clientX - drag.current.x) * k, (e.clientY - drag.current.y) * k);
+          drag.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      >
+        <canvas ref={canvas} />
+        {!preview && <p class="stage-note">{error ? 'This photo can’t be shown.' : 'Opening photo…'}</p>}
+        <svg viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} aria-hidden="true">
+          <path class="shade" fill-rule="evenodd" d={`M0 0H${VIEW.width}V${VIEW.height}H0ZM${left} ${top}h${frameW}v${frameH}h${-frameW}Z`} />
+          <rect class="edge" x={left} y={top} width={frameW} height={frameH} />
+          <g class="guide">
+            <line x1={left} x2={left + frameW} y1={eyes} y2={eyes} />
+            <line x1={VIEW.width / 2} x2={VIEW.width / 2} y1={top} y2={top + frameH} />
+            <line class="soft" x1={left} x2={left + frameW} y1={headTop} y2={headTop} />
+            <line class="soft" x1={left} x2={left + frameW} y1={headTop + settings.headSize * frameH} y2={headTop + settings.headSize * frameH} />
+          </g>
+        </svg>
+      </div>
+      <div class="controls">
+        <label class="field">
+          <span>Size <b class="value">{size}%</b></span>
+          <input type="range" min={25} max={400} value={size} onInput={(e) => resize(e.currentTarget.valueAsNumber)} />
+        </label>
+        <label class="field">
+          <span>Tilt <b class="value">{(crop.angle / DEG).toFixed(1)}°</b></span>
+          <input
+            type="range" min={-45} max={45} step={0.5} value={crop.angle / DEG}
+            onInput={(e) => { const angle = e.currentTarget.valueAsNumber * DEG; setCrop((c) => ({ ...c, angle })); }}
+          />
+        </label>
+      </div>
+      <footer>
+        {photo.face && <button class="quiet" onClick={() => onSave(null)}>Use the automatic crop</button>}
+        <span class="push" />
+        <button onClick={onClose}>Cancel</button>
+        <button class="main" disabled={!preview} onClick={() => onSave(crop)}>Save crop</button>
+      </footer>
+    </dialog>
+  );
+}
