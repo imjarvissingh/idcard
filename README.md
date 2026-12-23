@@ -20,11 +20,24 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Marks photos to check or retake: no face, several faces, face or hair cut off, too far away, blurry,
   eyes closed, glare on glasses, head turned
 - Lets staff move, size and tilt any crop by hand
-- Downloads one ZIP with class folders and original names kept, plus a list of photos to check
+- Matches a class list to photos in shooting order, with a preview and corrections for absences and repeats
+- Replaces a photo with a retake while keeping its student, class and position
+- Downloads one ZIP with class folders, original names by default, and a list of photos to check
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
 It crops, turns and resizes, with whole-picture brightness and warm-light correction. When both sides of a plain wall agree on a strong warm cast, red and green can be reduced by up to 15%. The colour step never boosts a channel. Where a photo ends above the head,
 the plain wall is carried on to the edge of the card. Faces are not retouched.
+
+## Using a class list
+
+1. Add a folder per class. When cropping finishes, open **Class list** for that folder.
+2. Paste three Excel columns or open a UTF-8 CSV. Put roll number, admission number and name in that order. A header is optional. Include leading zeroes in the source text.
+3. Check the shooting order. When every JPEG has a readable camera timestamp, the earliest comes first. Ties use numeric filename order. Otherwise the preview defaults to filename order. File modification time is available if the camera counter wrapped. Check the sequence before applying.
+4. Review the numbered matches. Leave out boards and repeats, mark students absent or move a name to a numbered position. The other names shift. The page selector shows up to 40 entries at once. Counts must agree before **Apply matches** is available. **Cancel** discards the preview.
+5. Choose original names, admission numbers or roll numbers with names. Duplicate names receive a number in parentheses. ZIP paths and A4 captions use the resulting names. **Student files.csv** links exported cards to the class, student, original and current photo. Only exported photos are listed.
+6. Use **Replace photo** on a card for a retake. Check its new warnings. Adding more photos to a matched folder requires reviewing any new matches before download.
+
+Only card settings persist. Clearing the batch removes the list. Keep the downloaded ZIP private because it contains student details.
 
 ## Run it
 

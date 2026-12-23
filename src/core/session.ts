@@ -1,3 +1,5 @@
+import { captureTime } from './capture';
+import { proposedName, type Roster, type Student } from './roster';
 import { downloadZip } from 'client-zip';
 import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
 import { findFlags, FLAG_TEXT } from './flags';
@@ -10,6 +12,10 @@ import type { Analysis, CardSettings, Crop, FlagCode } from './types';
 
 export interface Item {
   id: number;
+  student?: Student;
+  original?: string;
+  captured?: string;
+  fileTime?: number;
   file: File;
   name: string;
   folder: string;
@@ -53,6 +59,7 @@ export interface SessionOptions {
 
 /** Holds one batch of photos and keeps every crop in step with the settings. */
 export class Session {
+  private lists = new Map<string, Roster>();
   private items: Item[] = [];
   private settings: CardSettings;
   private drawn = new Map<number, string>();
@@ -139,7 +146,49 @@ export class Session {
     this.pump();
   }
 
+  replace(id: number, file: File) {
+    if (!isPhoto(file)) throw Error('Choose a photo for the retake.');
+    this.edit(id, i => {
+      if (i.url) this.urls.revokeObjectURL(i.url);
+      this.drawn.delete(id);
+      this.failedKeys.delete(id);
+      return {
+        ...i, original: i.original ?? i.name, name: file.name, file,
+        state: 'waiting', analysis: null, crop: null, byHand: false, gain: 1,
+        flags: [], approved: false, jpeg: null, url: null,
+      };
+    });
+    this.pump();
+  }
+
+  roster(folder: string) { return this.lists.get(folder); }
+
+  applyList(folder: string, roster: Roster | null, excluded: Set<number>) {
+    const photos = this.items.filter(i => i.folder === folder);
+    const ids = roster?.order ?? photos.map(i => i.id);
+    const present = roster?.students.filter(s => !s.absent) ?? [];
+    const included = ids.filter(id => !excluded.has(id));
+    const byId = new Map(photos.map(i => [i.id, i]));
+    if (roster && (present.length !== included.length || new Set(ids).size !== photos.length ||
+        ids.length !== photos.length || ids.some(id => !byId.has(id)))) throw Error('Review the class list again.');
+    const assignments = new Map(included.map((id, n) => [id, present[n]]));
+    if (roster) this.lists.set(folder, roster);
+    else this.lists.delete(folder);
+    // Keep the preview order on the contact sheet and in the ZIP, even when
+    // the camera clock and the filename counter disagree.
+    let index = 0;
+    this.items = this.items.map(i => {
+      if (i.folder !== folder) return i;
+      const photo = byId.get(ids[index++]!)!;
+      return { ...photo, student: assignments.get(photo.id), leftOut: excluded.has(photo.id) };
+    });
+    this.downloaded = false;
+    this.changed();
+    this.pump();
+  }
+
   clear() {
+    this.lists.clear();
     for (const i of this.items) if (i.url) this.urls.revokeObjectURL(i.url);
     this.items = [];
     this.drawn.clear();
@@ -157,14 +206,34 @@ export class Session {
   /** The ZIP, with class folders kept. `all` also takes photos that still have warnings. */
   async zip(which: 'ready' | 'all'): Promise<{ blob: Blob; count: number }> {
     await this.settled();
-    const take = this.items.filter((i) => i.jpeg && (groupOf(i) === 'ready' || (which === 'all' && groupOf(i) === 'check')));
-    const names = outputNames(take);
+    const candidates = this.items.filter(i => !i.leftOut);
+    if (candidates.some(i => this.lists.has(i.folder) && !i.student)) throw Error('Review the class list for unmatched photos.');
+    // Resolve duplicates before filtering warnings, so a partial export never
+    // reassigns a filename that belonged to someone else in the preview.
+    const paths = outputNames(candidates.map(i => ({
+      folder: i.folder, name: proposedName(i, i.student, this.lists.get(i.folder)?.naming ?? 'original'),
+    })));
+    const names: string[] = [];
+    const take = candidates.filter((i, n) => {
+      if (!i.jpeg || !(groupOf(i) === 'ready' || (which === 'all' && groupOf(i) === 'check'))) return false;
+      names.push(paths[n]!);
+      return true;
+    });
+    const captions = take.map((i, n) => ({ ...i, name: names[n]!.split('/').pop()! }));
     const items = this.items;
     const settings = this.settings;
-    const pages = settings.sheets ? this.sheets(take, settings) : [];
+    const pages = settings.sheets ? this.sheets(captions, settings) : [];
     async function* entries() {
       for (const [n, i] of take.entries()) yield { name: names[n]!, input: i.jpeg! };
       yield* pages;
+      if (items.some(i => i.student)) yield {
+        name: 'Student files.csv',
+        input: toCsv([
+          ['File', 'Class', 'Roll number', 'Admission number', 'Name', 'Original photo', 'Source photo'],
+          ...take.map((i, n) => [names[n]!, i.folder, i.student?.roll ?? '', i.student?.admission ?? '',
+            i.student?.name ?? '', i.original ?? i.name, i.name]),
+        ]),
+      };
       // A list staff can work through when they call students back for a retake.
       const listed = items.filter((i) => groupOf(i) !== 'ready');
       if (listed.length) {
@@ -239,13 +308,21 @@ export class Session {
 
   private async work(start: Item) {
     this.busy.add(start.id);
+    const current = () => this.items.some(i => i.id === start.id && i.file === start.file);
     const settings = this.settings;
     try {
       if (start.state === 'waiting') {
-        const { analysis, jpeg } = await this.processor.process(start.file, settings);
+        // Accessing lastModified can perform synchronous file I/O. Spread
+        // metadata reads over the worker queue instead of blocking on all files at import.
+        const fileTime = start.fileTime ?? start.file.lastModified;
+        const [{ analysis, jpeg }, captured] = await Promise.all([
+          this.processor.process(start.file, settings),
+          start.original ? start.captured : captureTime(start.file),
+        ]);
+        if (!current()) return;
         const crop = autoCrop(analysis, this.settings);
         if (jpeg) this.setDrawn(start.id, jpeg, { ...start, crop: autoCrop(analysis, settings), gain: 1 }, settings);
-        this.edit(start.id, (i) => ({ ...i, state: 'done', analysis, crop, flags: findFlags(analysis, crop, this.settings) }));
+        this.edit(start.id, (i) => ({ ...i, state: 'done', analysis, captured, fileTime, crop, flags: findFlags(analysis, crop, this.settings) }));
         // Brightness is compared within a class, so it can only be settled once the class has been read.
         if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
       } else {
@@ -255,15 +332,18 @@ export class Session {
           const key = this.keyFor(item);
           try {
             const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.analysis?.backdrop?.balance });
+            if (!current()) return;
             this.setDrawn(item.id, jpeg, item, settings);
           } catch (error) {
             // Don't ship a crop that no longer matches what staff asked for.
+            if (!current()) return;
             this.failedKeys.set(item.id, key);
             throw error;
           }
         }
       }
     } catch {
+      if (!current()) return;
       this.edit(start.id, (i) => {
         if (i.url) this.urls.revokeObjectURL(i.url);
         return { ...i, state: 'failed', crop: null, jpeg: null, url: null, flags: ['unreadable'], approved: false };
@@ -301,6 +381,7 @@ export class Session {
   }
 
   private edit(id: number, change: (i: Item) => Item) {
+    this.downloaded = false;
     this.items = this.items.map((i) => (i.id === id ? change(i) : i));
     this.changed();
   }
@@ -323,7 +404,7 @@ export class Session {
   }
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
 function reasonFor(i: Item): string {
   const reasons = i.flags.map((f) => FLAG_TEXT[f].label);

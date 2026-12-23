@@ -1,7 +1,10 @@
+import { usePage } from './pages';
+import type { CardSettings } from '../core/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { fromDrop, fromInput, type Picked } from '../core/files';
-import { groupOf, type Group, type Session } from '../core/session';
+import { groupOf, type Group, type Item, type Session } from '../core/session';
+import { ClassList } from './class-list';
 import { Card } from './card';
 import { Credit } from './credit';
 import { Editor } from './editor';
@@ -28,6 +31,7 @@ export function App({ session, save }: AppProps) {
   const { items, settings, pending, skipped, downloaded } = useSyncExternalStore(session.subscribe, session.get);
   const [filter, setFilter] = useState<Filter>('all');
   const [guides, setGuides] = useState(false);
+  const [listing, setListing] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
   const [zipping, setZipping] = useState(false);
@@ -82,6 +86,7 @@ export function App({ session, save }: AppProps) {
 
   const edited = items.find((i) => i.id === editing);
   const finished = items.length - counts.waiting;
+  const unmatched = items.some(i => !i.leftOut && session.roster(i.folder) && !i.student);
   const canSave = counts.ready + counts.check;
 
   return (
@@ -115,19 +120,20 @@ export function App({ session, save }: AppProps) {
               </div>
               <label class="tick"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.currentTarget.checked)} /><span>Show guides</span></label>
               <button class="quiet" onClick={() => { if (!unsaved || confirm('Clear all photos? Crops you haven’t downloaded will be lost.')) session.clear(); }}>Clear all</button>
-              <button class="main" disabled={!canSave || pending > 0 || zipping} onClick={() => (counts.check ? setAsking(true) : void download('all'))}>
+              <button class="main" disabled={unmatched || !canSave || pending > 0 || zipping} onClick={() => (counts.check ? setAsking(true) : void download('all'))}>
                 {zipping ? 'Making ZIP…' : `Download ${photos(canSave)}`}
               </button>
             </div>
 
+            {unmatched && <p role="alert" class="notice bad">Unmatched photos. Review the class list under All before downloading.</p>}
             {pending > 0 && (
               <div class="progress" role="status">
-                <progress value={items.length - pending} max={items.length} />
+                <progress aria-label="Processed photos" value={items.length - pending} max={items.length} />
                 <span>{counts.waiting ? `Cropped ${finished} of ${items.length}` : `Updating ${photos(pending)}`}</span>
               </div>
             )}
 
-            {asking && (
+            {asking && !unmatched && !pending && (
               <div class="notice ask" role="alertdialog" aria-label="Download">
                 <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
                 <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
@@ -139,9 +145,10 @@ export function App({ session, save }: AppProps) {
             {folders.map(([folder, list]) => (
               <section key={folder} class="folder" aria-label={folder || 'Loose photos'}>
                 {(folder || folders.length > 1) && <h2>{folder || 'Loose photos'} <span>{photos(list.length)}</span></h2>}
-                <ul class="grid">
-                  {list.map((i) => <Card key={i.id} item={i} session={session} settings={settings} onAdjust={setEditing} />)}
-                </ul>
+                <button class="list-open" aria-haspopup="dialog" aria-description={folder || 'Loose photos'} disabled={!!pending || zipping} onClick={() => setListing(folder)}>
+                  {session.roster(folder) ? 'Edit class list' : 'Class list'}
+                </button>
+                <PhotoGrid key={filter} list={list} session={session} settings={settings} adjust={setEditing} />
               </section>
             ))}
             {folders.length === 0 && <p class="empty">No photos here. <button class="quiet" onClick={() => setFilter('all')}>Show all</button></p>}
@@ -151,6 +158,7 @@ export function App({ session, save }: AppProps) {
 
       <footer class="foot"><Credit /></footer>
 
+      {listing !== null && <ClassList folder={listing} session={session} items={items.filter(i => i.folder === listing)} close={() => setListing(null)} />}
       {edited?.analysis && (
         <Editor
           key={edited.id} item={edited} settings={settings} load={() => session.preview(edited.id)}
@@ -194,4 +202,17 @@ function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void
       <input ref={folder} type="file" hidden aria-label="Choose folder" {...{ webkitdirectory: true }} onChange={pick} />
     </div>
   );
+}
+
+function PhotoGrid({ list, session, settings, adjust }: {
+  list: Item[]; session: Session; settings: CardSettings; adjust(id: number): void;
+}) {
+  const page = usePage(list.length, list[0]?.folder || 'Loose photos');
+  return <>
+    {page.controls}
+    <ul class="grid">
+      {list.slice(page.start, page.end).map(i =>
+        <Card key={i.id} item={i} session={session} settings={settings} onAdjust={adjust} />)}
+    </ul>
+  </>;
 }
