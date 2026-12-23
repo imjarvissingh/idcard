@@ -51,7 +51,7 @@ export function SettingsPanel({ settings: s, onChange }: Props) {
 
       <Tick label="Straighten tilted heads" on={s.straighten} onChange={(straighten) => onChange({ straighten })} />
       <Tick
-        label="Even out brightness"
+        label="Even out brightness and colour"
         note="Matches the wall across each class. Faces aren’t measured or retouched."
         on={s.evenBrightness}
         onChange={(evenBrightness) => onChange({ evenBrightness })}

@@ -3,14 +3,22 @@
 Only generated portraits and synthetic data were used for this comparison. The earlier
 measurements below use different inputs and are historical.
 
-## Wall balance
+## Colour
 
-At unity exposure, an RGB (240, 200, 160) wall became (204, 182, 160) before JPEG encoding.
-The red–blue gap fell from 80 to 44. Neutral (220, 214, 210) and cream (226, 214, 188)
-received no correction. The same mapping applies to every pixel, including extended wall.
-It can darken a strongly warm picture. An orange painted wall can mimic warm light.
-Missing, inconsistent or clipped reference patches can leave the original cast in place.
-The existing class exposure control works independently.
+Photos are matched to their own class, not to white. The usual shade of the wall is taken from the class, and only shots more orange
+than that get a colour step. The wall keeps its brightness. Checked on four real classes outside this repository, 60 students
+in front of one cream wall, with standard Lab colour values measured on the finished cards.
+
+| | No colour step | Fixed step towards white | Matched to the class |
+| --- | ---: | ---: | ---: |
+| Yellowness of the wall, spread over all four classes | 4.2 | 3.0 | 2.2 |
+| The same, in the most uneven class | 5.5 | 4.2 | 2.8 |
+| Brightness of the wall, spread in that class | 2.3 | 5.5 | 2.3 |
+| Photos changed enough to see (Lab difference above 1 on the cheeks) | | 7 | 15 |
+
+The fixed step darkened the photos it changed and left them cooler than the class. It also skipped orange photos just inside its limit.
+Not solved: a class that is orange throughout stays orange, a folder with fewer than five photos gets no colour step, and the most
+orange shots are brought closer but not all the way.
 
 ## Paired eye measurements
 
@@ -25,6 +33,7 @@ The test uses both 512 folders. It treats the original portraits as open and dra
 closed lids using the detected corners. It reruns the models and compares the old and new
 warning rules on the same measurements. Glare alone does not count as a blink. A card
 can now show both warnings. The original 50-pair benchmark was unavailable.
+Of the 85 drawn-shut pairs not caught as a blink before, all 85 already had the glare warning, so none went without a warning.
 
 | Cheek brightness | Pairs | Shut caught before → after | Open flagged before → after |
 | --- | ---: | ---: | ---: |

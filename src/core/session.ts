@@ -2,7 +2,7 @@ import { downloadZip } from 'client-zip';
 import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
 import { findFlags, FLAG_TEXT } from './flags';
 import { autoCrop } from './framing';
-import { evenGains } from './pixels';
+import { evenColours, evenGains, type Rgb } from './pixels';
 import { DEFAULT_FILL, type Preview, type Processor } from './processor';
 import { cleanSettings } from './settings';
 import { sheetGrid } from './sheet';
@@ -19,6 +19,8 @@ export interface Item {
   /** True once staff placed the frame themselves. Setting changes then leave it where it is. */
   byHand: boolean;
   gain: number;
+  /** Colour step for a photo shot in warmer light than its class. */
+  balance?: Rgb;
   flags: FlagCode[];
   /** Staff looked at the warnings and said the photo is fine. */
   approved: boolean;
@@ -211,7 +213,7 @@ export class Session {
     const known = this.keys.get(i);
     if (known?.settings === settings) return known.key;
     const { widthMm, heightMm, dpi, border } = settings;
-    const key = JSON.stringify([i.crop, i.gain, widthMm, heightMm, dpi, border]);
+    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border]);
     this.keys.set(i, { settings, key });
     return key;
   }
@@ -244,7 +246,7 @@ export class Session {
       if (start.state === 'waiting') {
         const { analysis, jpeg } = await this.processor.process(start.file, settings);
         const crop = autoCrop(analysis, this.settings);
-        if (jpeg) this.setDrawn(start.id, jpeg, { ...start, crop: autoCrop(analysis, settings), gain: 1 }, settings);
+        if (jpeg) this.setDrawn(start.id, jpeg, { ...start, crop: autoCrop(analysis, settings), gain: 1, balance: undefined }, settings);
         this.edit(start.id, (i) => ({ ...i, state: 'done', analysis, crop, flags: findFlags(analysis, crop, this.settings) }));
         // Brightness is compared within a class, so it can only be settled once the class has been read.
         if (!this.items.some((i) => i.state === 'waiting' && i.folder === start.folder)) this.evenOut();
@@ -254,7 +256,7 @@ export class Session {
           const fill = item.analysis?.backdrop?.colour ?? DEFAULT_FILL;
           const key = this.keyFor(item);
           try {
-            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.analysis?.backdrop?.balance });
+            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.balance });
             this.setDrawn(item.id, jpeg, item, settings);
           } catch (error) {
             // Don't ship a crop that no longer matches what staff asked for.
@@ -288,15 +290,17 @@ export class Session {
 
   private evenOut() {
     const folders = byFolder(this.items);
-    const gains = new Map<number, number>();
+    const steps = new Map<number, Pick<Item, 'gain' | 'balance'>>();
     for (const group of folders.values()) {
       if (group.some((i) => i.state === 'waiting')) continue;
-      const g = this.settings.evenBrightness ? evenGains(group.map((i) => i.analysis?.backdrop ?? null)) : group.map(() => 1);
-      group.forEach((i, n) => gains.set(i.id, g[n]!));
+      const walls = group.map((i) => i.analysis?.backdrop ?? null);
+      const gains = this.settings.evenBrightness ? evenGains(walls) : [];
+      const colours = this.settings.evenBrightness ? evenColours(walls) : [];
+      group.forEach((i, n) => steps.set(i.id, { gain: gains[n] ?? 1, balance: colours[n] }));
     }
     this.items = this.items.map((i) => {
-      const gain = gains.get(i.id);
-      return gain === undefined || gain === i.gain ? i : { ...i, gain };
+      const step = steps.get(i.id);
+      return !step || (step.gain === i.gain && String(step.balance) === String(i.balance)) ? i : { ...i, ...step };
     });
   }
 

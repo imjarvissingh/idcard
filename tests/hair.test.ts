@@ -102,9 +102,9 @@ test('wall balance covers the whole card including fill, before the border', () 
   ctx.fillRect(0, 0, 413, 531);
   const photo = { source, width: 413, height: 531, close() {} };
   const crop = { cx: 206.5, cy: 245, width: 413, angle: 0 };
-  const card = drawCard(photo, { crop, settings: S, gain: 1, fill: [240, 200, 160], balance: [0.85, 0.91] }, canvas);
+  const card = drawCard(photo, { crop, settings: S, gain: 1, fill: [240, 200, 160], balance: [0.9, 1, 1.2] }, canvas);
   for (const y of [5, 250]) {
-    expect([...card.getContext('2d')!.getImageData(200, y, 1, 1).data]).toEqual([204, 182, 160, 255]);
+    expect([...card.getContext('2d')!.getImageData(200, y, 1, 1).data]).toEqual([229, 200, 174, 255]);
   }
 });
 

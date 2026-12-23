@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { applyCurve, evenGains, gainCurve, readBackdrop } from '../src/core/pixels';
+import { applyCurves, evenColours, evenGains, gainCurve, linearLight, photoCurves, readBackdrop, type Rgb } from '../src/core/pixels';
 import { setJpegDpi } from '../src/core/render';
 import type { Backdrop } from '../src/core/types';
 
@@ -26,7 +26,7 @@ describe('evening out brightness', () => {
       expect([...c].every((v, i) => i === 0 || v >= c[i - 1]!)).toBe(true);
     }
     const px = new Uint8ClampedArray([10, 100, 200, 77]);
-    applyCurve(px, gainCurve(1));
+    applyCurves(px, photoCurves(1));
     expect([...px]).toEqual([10, 100, 200, 77]);
   });
 });
@@ -53,18 +53,39 @@ test('print size is written into the JPEG with or without a header block', () =>
   expect([...bare.slice(13, 18)]).toEqual([1, 1, 44, 1, 44]);
 });
 
-test('only consistent warm walls reduce the cast, without boosting any channel', () => {
-  const patch = (r: number, g: number, b: number) => new Uint8ClampedArray([r, g, b, 255]);
-  const warm = patch(240, 200, 160);
-  const neutral = patch(220, 214, 210);
-  const balance = readBackdrop([[warm], [warm]])!.balance!;
-  expect(balance[0]).toBeCloseTo(0.85);
-  const px = new Uint8ClampedArray([...warm, 85, 56, 38, 90]);
-  applyCurve(px, gainCurve(1), balance);
-  expect([...px]).toEqual([204, 182, 160, 255, 72, 51, 38, 90]);
-  for (const other of [neutral, patch(226, 214, 188), patch(255, 210, 140), patch(240, 150, 50)]) {
-    expect(readBackdrop([[other], [other]])?.balance).toBeUndefined();
-    expect(readBackdrop([[warm], [other]])?.balance).toBeUndefined();
-  }
-  expect(readBackdrop([[warm]])?.balance).toBeUndefined();
+describe('evening out colour', () => {
+  const cream: [number, number, number] = [220, 212, 194];
+  const orange: [number, number, number] = [209, 185, 147];
+  const classWith = (...odd: [number, number, number][]) => [...Array(6).fill(cream), ...odd].map((c) => wall(0.6, c));
+  const shown = (c: [number, number, number], balance: Rgb) => {
+    const px = new Uint8ClampedArray([...c, 255]);
+    applyCurves(px, photoCurves(1, balance));
+    return [...px].slice(0, 3) as [number, number, number];
+  };
+
+  test('brings an orange shot close to its class without darkening the wall', () => {
+    const balance = evenColours(classWith(orange)).at(-1)!;
+    const after = shown(orange, balance);
+    expect(after[2] / after[0]).toBeGreaterThan(0.82);
+    expect(after[2] / after[0]).toBeLessThan(cream[2] / cream[0]);
+    expect(linearLight(...after)).toBeCloseTo(linearLight(...orange), 1);
+  });
+  test('leaves the ordinary photos of the class alone, whatever shade the wall is', () => {
+    expect(evenColours(classWith(orange)).slice(0, 6)).toEqual(Array(6).fill(undefined));
+    expect(evenColours(Array(8).fill(wall(0.6, orange)))).toEqual(Array(8).fill(undefined));
+  });
+  test('grows smoothly, so two nearly equal walls never end up apart', () => {
+    const ratios = [194, 190, 186, 182, 178, 174].map((b) => {
+      const c: [number, number, number] = [220, 208, b];
+      const balance = evenColours(classWith(c)).at(-1);
+      const after = balance ? shown(c, balance) : c;
+      return after[2] / after[0];
+    });
+    ratios.slice(1).forEach((r, n) => expect(Math.abs(r - ratios[n]!)).toBeLessThan(0.025));
+  });
+  test('does nothing for a different wall, a busy background or a handful of photos', () => {
+    expect(evenColours(classWith([230, 200, 90])).at(-1)).toBeUndefined();
+    expect(evenColours([...classWith(), wall(0.6, orange, false), null]).slice(-2)).toEqual([undefined, undefined]);
+    expect(evenColours([wall(0.6, cream), wall(0.6, cream), wall(0.6, orange)])).toEqual([undefined, undefined, undefined]);
+  });
 });

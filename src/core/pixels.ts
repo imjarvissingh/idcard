@@ -70,17 +70,7 @@ export function readBackdrop(sides: Uint8ClampedArray[][]): Backdrop | null {
   const clearest = lit.reduce((a, b) => (b.spread < a.spread ? b : a));
   const levels = lit.map((p) => p.level);
   const agree = Math.max(...levels) - Math.min(...levels) < 0.35 * mean(lit);
-  const wall: Backdrop = { level: mean(lit), colour: clearest.colour, plain: calm.length > 0 && agree };
-  // Exposure can use one side in shadow. For colour require independent evidence on both sides.
-  const [r, g, b] = wall.colour;
-  if (wall.plain && calm.length === 2 && r < 250 && r > g && g > b && b / r < 0.82 && b / r >= 0.5 &&
-      calm.flat().every(({ colour: [x, y, z], spread }) =>
-        spread < 0.09 && x < 250 && Math.abs(y / x - g / r) < 0.04 && Math.abs(z / x - b / r) < 0.04)) {
-    // Attenuation only. Scale both cuts together to preserve the direction of correction.
-    const strength = Math.min(0.65, 0.15 / (1 - b / r));
-    wall.balance = [1 - strength * (1 - b / r), 1 - strength * (1 - b / g)];
-  }
-  return wall;
+  return { level: mean(lit), colour: clearest.colour, plain: calm.length > 0 && agree };
 }
 
 /** Limits keep the change to what a camera exposure step would do. */
@@ -125,7 +115,7 @@ export function evenGains(backdrops: (Backdrop | null)[]): number[] {
 }
 
 const SAME_TINT = 0.035;
-export function tint([r, g, b]: [number, number, number]) {
+export function tint([r, g, b]: Rgb) {
   const sum = r + g + b || 1;
   return { r: r / sum, g: g / sum };
 }
@@ -140,12 +130,63 @@ export function gainCurve(gain: number): Uint8ClampedArray {
   });
 }
 
-export function applyCurve(rgba: Uint8ClampedArray, curve: Uint8ClampedArray, balance?: [number, number]): void {
-  const red = balance ? curve.map(v => v * balance[0]) : curve;
-  const green = balance ? curve.map(v => v * balance[1]) : curve;
+export type Rgb = [number, number, number];
+
+/** Applies one curve per colour channel. All three are the same unless the light was warm. */
+export function applyCurves(rgba: Uint8ClampedArray, curves: readonly Uint8ClampedArray[]): void {
+  const [r, g, b] = curves as [Uint8ClampedArray, Uint8ClampedArray, Uint8ClampedArray];
   for (let i = 0; i < rgba.length; i += 4) {
-    rgba[i] = red[rgba[i]!]!;
-    rgba[i + 1] = green[rgba[i + 1]!]!;
-    rgba[i + 2] = curve[rgba[i + 2]!]!;
+    rgba[i] = r[rgba[i]!]!;
+    rgba[i + 1] = g[rgba[i + 1]!]!;
+    rgba[i + 2] = b[rgba[i + 2]!]!;
   }
+}
+
+/** The curves for one photo: its brightness step, times its colour step in each channel. */
+export const photoCurves = (gain: number, balance: Rgb = [1, 1, 1]) => balance.map((c) => gainCurve(gain * c));
+
+export const COLOUR = {
+  /** Share of the class that may be warmer than the shade taken as the real wall. */
+  usual: 0.7,
+  /** Blue compared with red may be this much below the class before anything is changed. */
+  slack: 0.02,
+  /** The most that blue is lifted compared with red. */
+  most: 1.5,
+  /** Walls further apart than this in tint are two different walls. */
+  sameWall: 0.06,
+} as const;
+
+/**
+ * One colour step per photo for shots that came out warmer than the rest of the class in front of the same wall.
+ * The wall keeps its brightness and its own shade of cream: photos are matched to each other, not to white.
+ * Like the brightness step, it only looks at the wall, never the face.
+ */
+export function evenColours(backdrops: (Backdrop | null)[]): (Rgb | undefined)[] {
+  const none = backdrops.map(() => undefined);
+  const walls = backdrops.filter((b): b is Backdrop => !!b?.plain && b.colour[0] >= b.colour[2]);
+  const blue = (b: Backdrop) => b.colour[2] / b.colour[0];
+  const green = (b: Backdrop) => b.colour[1] / b.colour[0];
+  if (walls.length < 5) return none;
+  const usual = walls.map(blue).sort((a, b) => a - b)[Math.floor(COLOUR.usual * (walls.length - 1))]!;
+  const like = walls.filter((b) => Math.abs(blue(b) - usual) <= 0.03);
+  // One or two odd photos can't say what the wall looks like.
+  if (like.length < 3) return none;
+  const wall = { blue: usual - COLOUR.slack, green: median(like.map(green)) };
+  const wallTint = tint([1, wall.green, usual]);
+
+  return backdrops.map((b) => {
+    if (!b?.plain || blue(b) >= wall.blue) return undefined;
+    const t = tint(b.colour);
+    if (Math.hypot(t.r - wallTint.r, t.g - wallTint.g) > COLOUR.sameWall) return undefined;
+    const [r, g, bl] = b.colour.map((v) => LINEAR[v]!) as Rgb;
+    const goal = (share: number) => LINEAR[Math.round(b.colour[0] * share)]! / r;
+    const lift = goal(wall.blue) / (bl / r);
+    const limit = Math.min(1, Math.log(COLOUR.most) / Math.log(lift));
+    // Warm light takes about twice as much from blue as from green, so green never moves by more than that.
+    const greenLift = Math.min(Math.sqrt(lift), Math.max(1, goal(wall.green) / (g / r)));
+    const step: Rgb = [1, greenLift ** limit, lift ** limit];
+    const light = (c: Rgb) => 0.2126 * r * c[0] + 0.7152 * g * c[1] + 0.0722 * bl * c[2];
+    const keep = light([1, 1, 1]) / light(step);
+    return step.map((c) => c * keep) as Rgb;
+  });
 }

@@ -1,5 +1,5 @@
 import { cropHeight, toPhoto } from './framing';
-import { applyCurve, gainCurve, linearLight, tint } from './pixels';
+import { applyCurves, linearLight, photoCurves, tint, type Rgb } from './pixels';
 import { outputSize } from './settings';
 import type { CanvasFactory, CardSettings, Crop, Photo } from './types';
 
@@ -11,7 +11,8 @@ export interface RenderOptions {
   settings: CardSettings;
   /** Brightness step for the whole picture. 1 leaves it as shot. */
   gain: number;
-  balance?: [number, number];
+  /** Colour step for red, green and blue. Left out when the light was not warmer than the class. */
+  balance?: Rgb;
   /** Colour used where the photo has run out. */
   fill: [number, number, number];
 }
@@ -77,7 +78,7 @@ function wallAbove(photo: Photo, o: RenderOptions, canvas: CanvasFactory): Offsc
   return c;
 }
 
-/** Draws one card photo: crop, turn, resize and apply global exposure and wall balance. */
+/** Draws one card photo: crop, turn, resize and, if asked, one brightness and one colour step. Nothing else is changed. */
 export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory): OffscreenCanvas {
   const { width, height } = outputSize(o.settings);
   const card = canvas(width, height);
@@ -103,7 +104,7 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
 
   if (o.gain !== 1 || o.balance) {
     const data = ctx.getImageData(0, 0, width, height);
-    applyCurve(data.data as Uint8ClampedArray, gainCurve(o.gain), o.balance);
+    applyCurves(data.data as Uint8ClampedArray, photoCurves(o.gain, o.balance));
     ctx.putImageData(data, 0, 0);
   }
   if (o.settings.border) {

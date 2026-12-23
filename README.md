@@ -16,14 +16,15 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Takes JPG, PNG, WebP and iPhone HEIC, as loose photos or whole class folders
 - Crops to 35 x 45 mm at 300 DPI (413 x 531 px). Size, head size and eye line can be changed
 - Finds the top of the hair against a plain wall and leaves room for it, with the eyes still on the line
-- Straightens tilted heads, and evens out brightness across a class by comparing the wall, never the face
+- Straightens tilted heads, and evens out brightness and colour across a class by comparing the wall, never the face
 - Marks photos to check or retake: no face, several faces, face or hair cut off, too far away, blurry,
   eyes closed, glare on glasses, head turned
 - Lets staff move, size and tilt any crop by hand
 - Downloads one ZIP with class folders and original names kept, plus a list of photos to check
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
-It crops, turns and resizes, with whole-picture brightness and warm-light correction. When both sides of a plain wall agree on a strong warm cast, red and green can be reduced by up to 15%. The colour step never boosts a channel. Where a photo ends above the head,
+It only crops, turns, resizes and applies one brightness step and one colour step to the whole picture. The colour step is for photos
+that came out more orange than the rest of the class in front of the same wall. It needs at least five photos in the folder. Where a photo ends above the head,
 the plain wall is carried on to the edge of the card. Faces are not retouched.
 
 ## Run it
