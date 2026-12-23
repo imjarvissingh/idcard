@@ -1,6 +1,7 @@
 import { loadFiles } from '#files';
 import { render } from 'preact';
 import { Session } from './core/session';
+import { dropOldPreset } from './core/settings';
 import type { CardSettings } from './core/types';
 import { App } from './ui/app';
 import { Credit } from './ui/credit';
@@ -34,7 +35,7 @@ async function start() {
     throw new Error('This browser is too old. Use an up-to-date Chrome, Edge, Firefox or Safari.');
   }
   const pool = await WorkerPool.start(await loadFiles(), () => new PhotoWorker());
-  const session = new Session(pool, { settings: savedSettings() });
+  const session = new Session(pool, { settings: dropOldPreset(savedSettings()) });
   let last = session.get().settings;
   session.subscribe(() => {
     const { settings } = session.get();

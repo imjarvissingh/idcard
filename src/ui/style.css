@@ -40,7 +40,7 @@ ul { list-style: none; }
 .top h1 { font-size: 20px; font-weight: 650; }
 .top p { color: #cfe6d9; font-size: 15px; }
 
-.foot { grid-column: 1 / -1; padding: 10px 24px; border-top: 1px solid var(--line); }
+.foot { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; padding: 6px 24px; background: var(--page); border-top: 1px solid var(--line); }
 .credit { font-size: 14px; color: var(--soft); text-align: center; }
 .editor .credit, .start .credit { margin-top: 14px; }
 

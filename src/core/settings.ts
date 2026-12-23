@@ -30,6 +30,16 @@ export function outputSize(s: Pick<CardSettings, 'widthMm' | 'heightMm' | 'dpi'>
   };
 }
 
+/**
+ * The first version saved its own head size and eye line along with any other setting staff changed.
+ * Where those are still untouched, the preset of today takes their place.
+ */
+export function dropOldPreset(saved: Partial<CardSettings> | null): Partial<CardSettings> | null {
+  if (saved?.headSize !== 0.61 || saved.eyeLine !== 0.38) return saved;
+  const { headSize: _, eyeLine: __, ...rest } = saved;
+  return rest;
+}
+
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 

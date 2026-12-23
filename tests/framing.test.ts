@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { centredCrop, emptyShare, frameFace, HAIR_MARGIN, MAX_ZOOM_OUT, toCard, toPhoto } from '../src/core/framing';
-import { cleanSettings, outputSize, SCHOOL_PRESET as S } from '../src/core/settings';
+import { cleanSettings, dropOldPreset, outputSize, SCHOOL_PRESET as S } from '../src/core/settings';
 import type { Face } from '../src/core/types';
 
 const face = (over: Partial<Face> = {}): Face => ({
@@ -19,6 +19,12 @@ describe('card size', () => {
     expect(cleanSettings({ widthMm: NaN, headSize: 9, dpi: -5, border: 'yes' as never })).toEqual({ ...S, headSize: 0.85, dpi: 150 });
     expect(cleanSettings(null)).toEqual(S);
   });
+});
+
+test('settings saved by the first version move to the new preset, but staff choices stay', () => {
+  expect(cleanSettings(dropOldPreset({ ...S, headSize: 0.61, eyeLine: 0.38, border: false }))).toEqual({ ...S, border: false });
+  expect(dropOldPreset({ headSize: 0.7, eyeLine: 0.38 })).toEqual({ headSize: 0.7, eyeLine: 0.38 });
+  expect(dropOldPreset(null)).toBeNull();
 });
 
 describe('placing the frame', () => {
