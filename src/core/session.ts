@@ -44,7 +44,10 @@ export function groupOf(i: Item): Group {
   return i.flags.length && !i.approved ? 'check' : 'ready';
 }
 
+export type LooseRooms = 'same' | 'different';
+
 export interface Snapshot {
+  looseRooms: LooseRooms | null;
   items: readonly Item[];
   settings: CardSettings;
   /** Photos still being cropped, brightened or redrawn. */
@@ -63,6 +66,8 @@ export interface SessionOptions {
 export class Session {
   private lists = new Map<string, Roster>();
   private items: Item[] = [];
+  private looseCount = 0;
+  private roomChoice: LooseRooms | null = null;
   private settings: CardSettings;
   private drawn = new Map<number, string>();
   private keys = new WeakMap<Item, { settings: CardSettings; key: string }>();
@@ -94,6 +99,21 @@ export class Session {
     return this.pendingCount() === 0 ? Promise.resolve() : new Promise((r) => this.idle.push(r));
   }
 
+  // A deliberate choice lasts for this batch, even if more photos are added.
+  private get looseRooms(): LooseRooms | null {
+    if (!this.looseCount) return null;
+    return this.roomChoice ?? (this.looseCount > 60 ? 'different' : 'same');
+  }
+
+  setLooseRooms(choice: LooseRooms) {
+    if (!this.looseCount) return;
+    this.roomChoice = choice;
+    this.evenOut('');
+    this.downloaded = false;
+    this.changed();
+    this.pump();
+  }
+
   add(picked: Picked[]) {
     this.skipped = [];
     const added: Item[] = [];
@@ -103,6 +123,7 @@ export class Session {
         this.skipped.push(file.name);
         continue;
       }
+      if (!folder) this.looseCount++;
       added.push({
         id: this.nextId++, file, name: file.name, folder, state: 'waiting', analysis: null, crop: null, byHand: false,
         gain: 1, flags: [], approved: false, leftOut: false, jpeg: null, url: null,
@@ -191,6 +212,8 @@ export class Session {
 
   clear() {
     this.lists.clear();
+    this.looseCount = 0;
+    this.roomChoice = null;
     for (const i of this.items) if (i.url) this.urls.revokeObjectURL(i.url);
     this.items = [];
     this.drawn.clear();
@@ -372,11 +395,12 @@ export class Session {
     // Finishing one class cannot change another class's wall measurements.
     const folders = byFolder(folder === undefined ? this.items : this.items.filter(i => i.folder === folder));
     const steps = new Map<number, Pick<Item, 'gain' | 'balance'>>();
-    for (const group of folders.values()) {
+    for (const [name, group] of folders) {
       if (group.some((i) => i.state === 'waiting')) continue;
       const walls = group.map((i) => i.analysis?.backdrop ?? null);
-      const gains = this.settings.evenBrightness ? evenGains(walls) : [];
-      const colours = this.settings.evenBrightness ? evenColours(walls) : [];
+      const match = this.settings.evenBrightness && (name !== '' || this.looseRooms === 'same');
+      const gains = match ? evenGains(walls) : [];
+      const colours = match ? evenColours(walls) : [];
       group.forEach((i, n) => steps.set(i.id, { gain: gains[n] ?? 1, balance: colours[n] }));
     }
     this.items = this.items.map((i) => {
@@ -393,7 +417,7 @@ export class Session {
 
   private snapshot(): Snapshot {
     return {
-      items: this.items, settings: this.settings, pending: this.pendingCount(), skipped: this.skipped, downloaded: this.downloaded,
+      looseRooms: this.looseRooms, items: this.items, settings: this.settings, pending: this.pendingCount(), skipped: this.skipped, downloaded: this.downloaded,
     };
   }
 

@@ -269,3 +269,9 @@ progress { flex: 1; height: 10px; accent-color: var(--green); }
 .move button { margin-top: 6px; font-size: 14px; }
 .roster footer small { color: var(--soft); }
 .roster :focus-visible, .card :focus-visible { scroll-margin-block: 90px; }
+
+.rooms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-width: 0; margin: 12px 0 0; padding: 6px 14px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.rooms legend { font-weight: 650; }
+.rooms label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.rooms input { margin: 0; width: 18px; height: 18px; accent-color: var(--green); }
+.rooms small { color: var(--soft); font-size: 14px; }

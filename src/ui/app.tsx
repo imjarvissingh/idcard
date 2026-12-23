@@ -28,7 +28,7 @@ export interface AppProps {
 }
 
 export function App({ session, save }: AppProps) {
-  const { items, settings, pending, skipped, downloaded } = useSyncExternalStore(session.subscribe, session.get);
+  const { items, looseRooms, settings, pending, skipped, downloaded } = useSyncExternalStore(session.subscribe, session.get);
   const [filter, setFilter] = useState<Filter>('all');
   const [guides, setGuides] = useState(false);
   const [listing, setListing] = useState<string | null>(null);
@@ -111,6 +111,21 @@ export function App({ session, save }: AppProps) {
 
       <main>
         <DropArea small={items.length > 0} onPick={add} />
+        {looseRooms && (
+          <fieldset class="rooms">
+            <legend>Loose photos</legend>
+            {(['same', 'different'] as const).map(choice => (
+              <label key={choice}>
+                <input type="radio" name="rooms" checked={looseRooms === choice}
+                  onChange={() => session.setLooseRooms(choice)} />
+                {choice === 'same' ? 'Same room' : 'Different rooms'}
+              </label>
+            ))}
+            <small>{!settings.evenBrightness ? 'Brightness and colour matching is off in card settings.'
+              : looseRooms === 'same' ? 'Match brightness and colour across loose photos.'
+              : 'Keep the original brightness and colour of each loose photo.'}</small>
+          </fieldset>
+        )}
         {problem && <p class="notice bad" role="alert">{problem}</p>}
         {skipped.length > 0 && (
           <p class="notice">

@@ -37,8 +37,11 @@ In large batches only nearby classes load their cards. Download still covers the
 Review warnings before saving. If a photo has no crop, the app shows how many will be left out
 and lists their names and reasons in **Photos to check.csv**.
 
-Loose photos are treated as one class for brightness and colour. For photos taken in different
-rooms, use separate folders or turn off **Even out brightness and colour** before adding files.
+For loose photos, choose **Same room** to match brightness and colour or **Different rooms**
+to keep each photo’s original lighting. The default is Same room for up to 60 loose photos
+and Different rooms for 61 or more. You can switch during or after cropping. Your choice
+lasts until you clear the batch. Each class folder still matches separately. Turning off
+**Even out brightness and colour** in card settings disables matching everywhere.
 
 ## Using a class list
 

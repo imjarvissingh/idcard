@@ -15,7 +15,7 @@ import threading
 import time
 import zipfile
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout
 import psutil
 
@@ -141,6 +141,46 @@ def run(playwright, folder, rate):
     verify(path)
 
 
+def mark(photo, i):
+    # Manchester-coded serial with synchronisation marks on the shirt.
+    draw = ImageDraw.Draw(photo)
+    bits = "000111" + "".join("01" if b == "0" else "10" for b in f"{i:011b}") + "111000"
+    for n, b in enumerate(bits):
+        x = 888 + 36 * n
+        draw.rectangle((x, 2070, x+35, 2200), fill="white" if b == "1" else "black")
+
+
+def wall_files(root):
+    root.mkdir()
+    face = Image.open("tests/fixtures/portrait-2.jpg").resize((2100, 2100))
+    files = []
+    for i in range(2000):
+        wall = [(190, 185, 179), (210, 210, 210), (230, 230, 230)][i % 3]
+        path = root / f"Room {i % 3} photo {i:04}.JPG"
+        photo = Image.new("RGB", (3000, 4000), wall)
+        photo.paste(face, (450, 650))
+        # Cover the actual wall sampling patches, keeping subject exposure constant.
+        draw = ImageDraw.Draw(photo)
+        draw.rectangle((450, 650, 1020, 1630), fill=wall)
+        draw.rectangle((2100, 650, 2550, 1630), fill=wall)
+        mark(photo, i)
+        photo.save(path, quality=86)
+        files.append(path)
+    return files
+
+
+def verify_walls(out, files):
+    levels = [[], [], []]
+    with zipfile.ZipFile(out) as archive:
+        assert sorted(archive.namelist()) == sorted(f.name for f in files)
+        for i, raw in enumerate(files):
+            with Image.open(io.BytesIO(archive.read(raw.name))) as card:
+                assert card.size == (413, 531) and serial(card, 1) == i, raw
+                levels[i % 3].append(ImageStat.Stat(card.crop((160, 170, 250, 280))).mean)
+    means = [[round(statistics.mean(channel), 2) for channel in zip(*room)] for room in levels]
+    print("Mean central RGB per wall", means)
+
+
 def large_files(root):
     fixtures = Path("tests/fixtures")
     faces = [Image.open(fixtures / f"portrait-{i}.jpg").resize((2100, 2100)) for i in (1, 2, 3)]
@@ -154,12 +194,7 @@ def large_files(root):
         room = (i // 40) % 3
         photo = Image.new("RGB", (3000, 4000), [(190, 180, 170), (222, 222, 222), (244, 246, 250)][room])
         photo.paste(faces[i % 3], (450, 650))
-        # Manchester-coded serial with synchronisation marks on the shirt.
-        draw = ImageDraw.Draw(photo)
-        bits = "000111" + "".join("01" if b == "0" else "10" for b in f"{i:011b}") + "111000"
-        for n, b in enumerate(bits):
-            x = 888 + 36 * n
-            draw.rectangle((x, 2070, x+35, 2200), fill="white" if b == "1" else "black")
+        mark(photo, i)
         photo.save(path, quality=86)
     for name in ("iphone.heic", "phone-sideways.jpg", "sideways-no-tag.heic"):
         path = folder / name
@@ -175,7 +210,7 @@ def large_files(root):
     return files
 
 
-def large_run(p, root, files, out, loose, rate):
+def large_run(p, root, files, out, loose, rate, same_room=False):
     browser = p.chromium.launch(executable_path=shutil.which("chromium"))
     page = browser.new_page(viewport={"width": 1366, "height": 768})
     page.route("**/*", lambda r: r.fulfill(path="dist-standalone/index.html", content_type="text/html")
@@ -208,6 +243,8 @@ def large_run(p, root, files, out, loose, rate):
         else:
             page.get_by_label("Choose folder").set_input_files(root, timeout=120000)
         page.wait_for_selector("li.card", timeout=120000)
+        if same_room and page.get_by_label("Same room", exact=True).count():
+            page.get_by_label("Same room", exact=True).check()
         while page.locator(".progress").count():
             print(round(time.monotonic()-start), page.locator(".progress").all_text_contents(), round(samples[-1]))
             try:
@@ -314,7 +351,7 @@ def large_batch(dest, baseline, legacy):
                         assert serial(image, n) == n
         for loose, rate in [(False, 1), (True, 1), (False, 4)]:
             out = dest / ("loose.zip" if loose else f"folders-{rate}.zip")
-            large_run(p, root, files, out, loose, rate)
+            large_run(p, root, files, out, loose, rate, same_room=loose and bool(baseline))
             actual = verify_large(out, files, loose, references, legacy)
             if baseline:
                 original = verify_large(baseline / out.name, files, loose, references, legacy=True)
@@ -323,10 +360,19 @@ def large_batch(dest, baseline, legacy):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rooms", type=Path, help="new directory for 2,000 loose portraits on three walls")
     parser.add_argument("--large", type=Path, help="new directory for 2,005 inputs and exports")
     parser.add_argument("--compare", type=Path, help="previous --large directory")
     parser.add_argument("--legacy", action="store_true", help="verify f5213ae exports using its old .jpg naming")
     args = parser.parse_args()
+    if args.rooms:
+        root = args.rooms.resolve()
+        files = wall_files(root)
+        out = root / "rooms.zip"
+        with sync_playwright() as p:
+            large_run(p, root, files, out, True, 1)
+        verify_walls(out, files)
+        raise SystemExit
     if args.large:
         large_batch(args.large.resolve(), args.compare, args.legacy)
         raise SystemExit

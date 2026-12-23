@@ -1,3 +1,31 @@
+# Loose photos from different rooms
+
+Run `npm run build:standalone`, then `python -u scripts/school-batch.py --rooms /tmp/rooms-new`.
+Use a fresh directory. To measure the baseline, run the same script from a standalone build of
+7dfc9b6 with a different output directory. The separate `--large --compare` test selects Same room
+for compatibility with the original class-list baseline.
+
+In Chromium 156, one selection contained 2,000 separate 12 MP JPEGs. Each had a unique ID strip,
+the same generated portrait at fixed exposure and one of three synthetic walls. The verifier
+read all IDs, filenames and dimensions. Both runs used Photos only.
+
+| Measurement | 7dfc9b6 | Different rooms |
+| --- | ---: | ---: |
+| Selection through saved ZIP | 349.9 s | 262.1 s |
+| Peak sampled Chromium RSS | 1,251 MiB | 1,246 MiB |
+| Largest 100 ms timer gap | 848 ms | 565 ms |
+| Darker warm wall, mean central RGB | 203.43 / 164.18 / 146.91 | 189.82 / 144.73 / 126.72 |
+| Mid-grey wall | 189.81 / 144.74 / 126.71 | 189.81 / 144.74 / 126.71 |
+| Lighter grey wall | 176.44 / 134.37 / 117.45 | 189.81 / 144.74 / 126.72 |
+
+The test script sampled a fixed 90 × 110 pixel patch of the exported images. Matching had changed
+the portrait even though only the wall varied. Disabling it changed 1,333 JPEGs. The remaining
+667 matched byte for byte. This controlled test does not model changing subject exposure.
+
+A 50-folder replay matched all 2,003 JPEGs and the check CSV from 7dfc9b6 byte for byte.
+In a mixed Chromium batch with 12 loose photos and 12 in a folder, switching to Different rooms
+changed eight loose photos and no class photos. Switching back restored all 24 JPEGs exactly.
+
 # Large batches without class lists
 
 Run `npm run build:standalone`, then `python -u scripts/school-batch.py --large /tmp/cards-new`.
@@ -41,8 +69,7 @@ For one repeated face the loose crops had a consistent central patch averaging R
 Grouping darkened 208 to (177, 135, 118). This does not establish that mixed rooms are safe.
 A separate calculation passed 2,000 plain neutral wall readings at grey values 190, 210 and 230
 in alternating groups of 40 to evenGains. With constant subject exposure, grouping gave unity gain,
-while pooling changed 1,320 gains to about 1.252 or 0.85. A possible future option would skip matching
-for loose photos from different rooms. This branch keeps the existing colour rules.
+while pooling changed 1,320 gains to about 1.252 or 0.85. The room choice below addresses this case.
 
 # Class lists and retakes
 

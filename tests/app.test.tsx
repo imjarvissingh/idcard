@@ -287,3 +287,57 @@ test('explain missing crops before saving even when no card has a warning', asyn
   expect(data).toContain('No face found');
   expect(data).toContain('Can’t open this file');
 });
+
+test('only loose photos count towards the room default, and clear resets the choice', async () => {
+  const { session } = open();
+  const add = (count: number, folder = '') =>
+    session.add(Array.from({ length: count }, () => ({ folder, file: file('good.jpg') })));
+  const selected = (name: string) => (screen.getByLabelText(name) as HTMLInputElement).checked;
+  add(10, '7-A');
+  await session.settled();
+  expect(screen.queryByLabelText('Same room')).toBeNull();
+  add(60);
+  await waitFor(() => expect(selected('Same room')).toBe(true));
+  add(1);
+  await waitFor(() => expect(selected('Different rooms')).toBe(true));
+  fireEvent.click(screen.getByLabelText('Same room'));
+  add(1);
+  await waitFor(() => expect(selected('Same room')).toBe(true));
+  session.clear();
+  add(61);
+  await waitFor(() => expect(selected('Different rooms')).toBe(true));
+});
+
+test('switching rooms after cropping redraws only affected loose photos in a mixed batch', async () => {
+  const renderCrop = vi.fn(fake.render);
+  const session = new Session({ ...fake, render: renderCrop, async process(f) {
+    const warm = f.name.startsWith('warm');
+    return { jpeg: new Uint8Array([1]), analysis: face({ backdrop: {
+      plain: true, level: warm ? 0.48 : 0.6, colour: warm ? [190, 185, 179] : [210, 210, 210],
+    } }) };
+  } }, { urls });
+  render(<App session={session} save={() => {}} />);
+  session.add(['', '7-A'].flatMap(folder =>
+    ['warm.JPG', 'a.jpeg', 'b.jpg', 'c.jpg', 'd.jpg'].map(name => ({ folder, file: file(name) }))));
+  await session.settled();
+  const original = session.get().items;
+  const warm = original.find(i => !i.folder && i.name === 'warm.JPG')!;
+  expect(warm.gain).toBeGreaterThan(1);
+  expect(warm.balance).toBeDefined();
+  const classes = original.filter(i => i.folder);
+  expect(classes.find(i => i.name === warm.name)!.balance).toEqual(warm.balance);
+  renderCrop.mockClear();
+  fireEvent.click(await screen.findByLabelText('Different rooms'));
+  await session.settled();
+  const changed = session.get().items;
+  expect(changed.find(i => i.id === warm.id)).toMatchObject({ gain: 1, balance: undefined });
+  expect(renderCrop).toHaveBeenCalledTimes(1);
+  expect(renderCrop.mock.calls[0]![0]).toBe(warm.file);
+  for (const i of classes) expect(changed.find(j => j.id === i.id)).toBe(i);
+  const geometry = (items: typeof original) => items.map(i => [i.name, i.crop, i.flags]);
+  expect(geometry(changed)).toEqual(geometry(original));
+  fireEvent.click(screen.getByLabelText('Same room'));
+  await session.settled();
+  expect(session.get().items.find(i => i.id === warm.id)).toMatchObject({ gain: warm.gain, balance: warm.balance });
+  expect(renderCrop).toHaveBeenCalledTimes(2);
+});
