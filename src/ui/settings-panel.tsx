@@ -4,9 +4,9 @@ import { sheetGrid } from '../core/sheet';
 import type { CardSettings } from '../core/types';
 
 const SIZES = [
-  { id: 'school', label: '35 × 45 mm (school ID card)', w: 35, h: 45 },
-  { id: 'small', label: '25 × 35 mm (small card)', w: 25, h: 35 },
-  { id: 'square', label: '51 × 51 mm (2 × 2 inch)', w: 51, h: 51 },
+  { id: 'school', label: '35 × 45 mm, school ID', w: 35, h: 45 },
+  { id: 'small', label: '25 × 35 mm, small', w: 25, h: 35 },
+  { id: 'square', label: '51 × 51 mm, square', w: 51, h: 51 },
 ];
 
 interface Props {

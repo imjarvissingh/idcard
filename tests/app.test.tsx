@@ -96,7 +96,7 @@ describe('staff screens', () => {
     const after = session.get().items[0]!.crop!;
     // Photo pushed right, so the frame sits further left on it.
     expect(after.cx).toBeLessThan(before.cx);
-    expect(after.angle).toBeCloseTo((10 * Math.PI) / 180);
+    expect(after.angle).toBeCloseTo((-10 * Math.PI) / 180);
     expect(document.querySelector('dialog')).toBeNull();
   });
 

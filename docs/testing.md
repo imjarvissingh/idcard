@@ -41,9 +41,16 @@ can be brightened by mistake. Turn "Even out brightness" off for that class.
 About 0.3 seconds for a 12 megapixel JPG on one core of the test machine. A batch of 2,000 stand-in photos queued,
 finished and zipped without trouble.
 
+## In a real browser
+
+Checked on the live site in Chrome with six made-up photos: JPG, PNG, HEIC and a sideways JPG, a photo with no face and a
+blurry one. The crops, the warnings, moving a crop by hand, changing the card size, the ZIP download and the phone layout
+all worked. Each photo took about a second.
+
 ## Not tested yet
 
-- **A real browser.** The finished single-file build's own code was run in Node with the drawing engine Chrome uses,
-  and the screens were driven in a simulated page. How it looks, dropping real folders, and memory use on a
-  school PC still need a check in Chrome.
+- **Choosing or dropping a whole folder** on the live site. It is covered by tests only.
+- **A full class on a school PC.** The live check used six photos.
+- **Opening the ZIP from the live site.** It downloaded there. Its contents were checked in the tests.
+- **Safari, Firefox and Edge.**
 - **Real student photos.** The test faces are adults. Children's faces have different proportions.

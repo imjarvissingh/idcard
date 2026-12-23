@@ -92,8 +92,9 @@ main { padding: 20px 24px 60px; min-width: 0; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px 12px;
   min-height: min(420px, 60vh);
   padding: 24px;
   text-align: center;
@@ -140,8 +141,9 @@ progress { flex: 1; height: 10px; accent-color: var(--green); }
 .folder h2 { margin: 24px 0 10px; font-size: 18px; font-weight: 650; }
 .folder h2 span { font-weight: 400; font-size: 15px; color: var(--soft); }
 .folder:first-of-type > .grid:first-child { margin-top: 20px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px 14px; align-items: start; }
-.card { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 168px auto 320px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px 10px; align-items: start; margin-inline: -3px; }
+/* The padding leaves room for the warning ring, which this kind of box would otherwise cut off. */
+.card { min-width: 0; padding: 3px; content-visibility: auto; contain-intrinsic-size: auto 168px auto 320px; }
 .photo {
   position: relative;
   display: grid;

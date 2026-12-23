@@ -14,6 +14,8 @@ interface Props {
 
 const VIEW = { width: 560, height: 600 };
 const DEG = Math.PI / 180;
+/** Turn of the photo in degrees, clockwise positive. It is the opposite of the frame's own angle. */
+const turnOf = (c: Crop) => (c.angle === 0 ? 0 : -c.angle / DEG);
 
 export function Editor({ item, settings, load, onSave, onClose }: Props) {
   const photo = item.analysis!;
@@ -135,10 +137,10 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
           <input type="range" min={25} max={400} value={size} onInput={(e) => resize(e.currentTarget.valueAsNumber)} />
         </label>
         <label class="field">
-          <span>Tilt <b class="value">{(crop.angle / DEG).toFixed(1)}°</b></span>
+          <span>Tilt <b class="value">{turnOf(crop).toFixed(1)}°</b></span>
           <input
-            type="range" min={-45} max={45} step={0.5} value={crop.angle / DEG}
-            onInput={(e) => { const angle = e.currentTarget.valueAsNumber * DEG; setCrop((c) => ({ ...c, angle })); }}
+            type="range" min={-45} max={45} step={0.5} value={turnOf(crop)}
+            onInput={(e) => { const angle = -e.currentTarget.valueAsNumber * DEG; setCrop((c) => ({ ...c, angle })); }}
           />
         </label>
       </div>
