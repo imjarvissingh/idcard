@@ -22,7 +22,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Lets staff move, size and tilt any crop by hand
 - Matches a class list to photos in shooting order, with a preview and corrections for absences and repeats
 - Replaces a photo with a retake while keeping its student, class and position
-- Downloads one ZIP with class folders, original names by default, and a list of photos to check
+- Downloads one ZIP with class folders, the exact original file names by default (HEIC and PNG photos get .jpg), and a list of photos to check
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
 It only crops, turns, resizes and applies one brightness step and one colour step to the whole picture. The colour step is for photos
