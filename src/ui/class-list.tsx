@@ -1,7 +1,7 @@
 import { PAGE_SIZE, usePage } from './pages';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { outputNames } from '../core/files';
-import { moveStudent, parseList, proposedName, type Naming, type Student } from '../core/roster';
+import { moveStudent, orderWarnings, parseList, proposedName, type Naming, type Student } from '../core/roster';
 import type { Item, Session } from '../core/session';
 import { Credit } from './credit';
 
@@ -21,7 +21,9 @@ export function ClassList({ session, folder, items, close }: Props) {
   const saved = session.roster(folder);
   const [rows, setRows] = useState<Student[]>(saved?.students ?? []);
   const [naming, setNaming] = useState<Naming>(saved?.naming ?? 'original');
-  const [excluded, setExcluded] = useState(() => new Set(items.filter(i => i.leftOut).map(i => i.id)));
+  // A class board has no face. Counted as a student, it would shift every name after it.
+  const [faceless] = useState(() => items.filter(i => !i.leftOut && i.analysis && !i.analysis.face && !saved?.order.includes(i.id)).map(i => i.id));
+  const [excluded, setExcluded] = useState(() => new Set([...items.filter(i => i.leftOut).map(i => i.id), ...faceless]));
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const hasDates = items.every(i => i.captured);
@@ -38,7 +40,7 @@ export function ClassList({ session, folder, items, close }: Props) {
   const positions = new Map(saved?.order.map((id, n) => [id, n]));
   const photos = [...items].sort((a, b) => {
     if (sort === 'saved') return (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity);
-    if (sort === 'camera' && a.captured !== b.captured) return a.captured!.localeCompare(b.captured!);
+    if (sort === 'camera' && a.captured !== b.captured) return (a.captured ?? '').localeCompare(b.captured ?? '');
     if (sort === 'time') return (a.fileTime ?? 0) - (b.fileTime ?? 0);
     return compareNames(a.original ?? a.name, b.original ?? b.name);
   });
@@ -46,6 +48,11 @@ export function ClassList({ session, folder, items, close }: Props) {
   const present = rows.filter(s => !s.absent);
   const absent = rows.filter(s => s.absent);
   const page = usePage(photos.length + Math.max(0, present.length - included.length), 'Photo matches');
+  const warnings = orderWarnings(included, present);
+  const guessed = faceless.filter(id => excluded.has(id)).length;
+  if (guessed) warnings.unshift(guessed === 1
+    ? '1 photo with no face was left out. Put it back if it’s a student.'
+    : guessed + ' photos with no face were left out. Put back any that show a student.');
   const matched = included.length === present.length;
   const slots = new Map(included.map((p, n) => [p.id, n]));
   const filenames = outputNames(included.map((p, n) => ({ folder: '', name: proposedName(p, present[n], naming) })));
@@ -154,6 +161,7 @@ export function ClassList({ session, folder, items, close }: Props) {
       <section aria-label="Photo matches">
         <h3 tabIndex={-1} ref={matches}>Check each match</h3>
         <p>Leave out boards and repeats. Mark missing students absent. Other names shift automatically.</p>
+        {warnings.length > 0 && <ul class="notice order">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}
         {absent.map(s => <button class="restore" onClick={() => toggle(s)}>Restore {s.name} · {s.roll}</button>)}
         {page.controls}
         <ul class="matches">
@@ -184,7 +192,7 @@ export function ClassList({ session, folder, items, close }: Props) {
       <div role="status">
         <strong>{included.length} photos · {present.length} present · {absent.length} absent</strong>
         <small>{!rows.length ? 'Add a class list to start.' : !matched ? 'Counts differ. Resolve unmatched entries before applying.' :
-          text.trim() ? 'Preview your changes first.' : message + ' Check the preview before applying.'}</small>
+          text.trim() ? 'Preview your changes first.' : (message + ' Equal counts can still hide a mix-up. Check every name against its face.').trim()}</small>
       </div>
       <button class="main" disabled={!matched || !rows.length || !!text.trim() || !!error}
         onClick={() => { session.applyList(folder, { students: rows, naming, order: photos.map(p => p.id) }, excluded); close(); }}>Apply matches</button>

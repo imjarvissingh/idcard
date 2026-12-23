@@ -32,9 +32,9 @@ the plain wall is carried on to the edge of the card. Faces are not retouched.
 ## Using a class list
 
 1. Add a folder per class. When cropping finishes, open **Class list** for that folder.
-2. Paste three Excel columns or open a UTF-8 CSV. Put roll number, admission number and name in that order. A header is optional. Include leading zeroes in the source text.
-3. Check the shooting order. When every JPEG has a readable camera timestamp, the earliest comes first. Ties use numeric filename order. Otherwise the preview defaults to filename order. File modification time is available if the camera counter wrapped. Check the sequence before applying.
-4. Review the numbered matches. Leave out boards and repeats, mark students absent or move a name to a numbered position. The other names shift. The page selector shows up to 40 entries at once. Counts must agree before **Apply matches** is available. **Cancel** discards the preview.
+2. Paste three Excel columns or open a UTF-8 CSV. Put roll number, admission number and name in that order. A heading row is optional. Lists with columns in another order, missing cells, lost letters or shortened admission numbers are refused, with the row named. Include leading zeroes in the source text.
+3. Check the shooting order. When every JPEG has a readable camera timestamp, the earliest comes first. Ties use numeric filename order. Otherwise the preview defaults to filename order. File modification time is available if the camera counter wrapped. The preview warns when the photos seem to come from more than one phone, or when camera times and file numbers disagree. Check the sequence before applying.
+4. Review the numbered matches. Photos with no face, such as class boards, start left out. Leave out repeats, mark students absent or move a name to a numbered position. The other names shift. The page selector shows up to 40 entries at once. Counts must agree before **Apply matches** is available. Equal counts can still hide two mistakes that cancel out, so check every name against its face. **Cancel** discards the preview.
 5. Choose original names, admission numbers or roll numbers with names. Duplicate names receive a number in parentheses. ZIP paths and A4 captions use the resulting names. **Student files.csv** links exported cards to the class, student, original and current photo. Only exported photos are listed.
 6. Use **Replace photo** on a card for a retake. Check its new warnings. Adding more photos to a matched folder requires reviewing any new matches before download.
 

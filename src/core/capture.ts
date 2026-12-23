@@ -29,7 +29,8 @@ export async function captureTime(file: File): Promise<string | undefined> {
         const time = exif && field(exif, 0x9003, 2, 20);
         if (!time || base + time + 20 > end) return;
         const value = String.fromCharCode(...new Uint8Array(data.buffer, base + time, 19));
-        if (/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return value;
+        // A camera whose clock was never set writes zeros.
+        if (/^(?!0000)\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return value;
       }
       at = end;
     }

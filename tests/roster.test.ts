@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { moveStudent, parseList, proposedName } from '../src/core/roster';
+import { moveStudent, orderWarnings, parseList, proposedName } from '../src/core/roster';
 import { outputNames, toCsv } from '../src/core/files';
 import { Session } from '../src/core/session';
 import type { Processor } from '../src/core/processor';
@@ -140,5 +140,109 @@ test('import does not synchronously read metadata for the entire folder', async 
   expect(reads).toBe(1);
   await session.settled();
   expect(session.get().items.at(-1)?.fileTime).toBe(19);
+  session.clear();
+});
+
+const H = 'Roll No\tAdm No\tName\n';
+test.each([
+  ['S.No,Scholar No.,Student', 'no digits in a heading'],
+  ['R. No.\tEnrolment number\tNAME OF STUDENT', 'another heading'],
+  ['अनुक्रमांक\tप्रवेश संख्या\tनाम', 'a Hindi heading'],
+])('a heading row is never taken for a student: %s', (heading) => {
+  const cut = heading.includes('\t') ? '\t' : ',';
+  expect(parseList(`${heading}\n${['1', '007', 'मीरा राव'].join(cut)}`)).toEqual([{ roll: '1', admission: '007', name: 'मीरा राव' }]);
+});
+test('a first student without a number in the roll column is kept', () => {
+  expect(parseList('A,B,Mira\nC,D,Dev')).toHaveLength(2);
+});
+test('columns in another order are refused instead of naming files wrongly', () => {
+  expect(() => parseList('Name\tRoll\tAdm No\nMira\t1\t007')).toThrow(/order/);
+  expect(() => parseList('Adm No\tRoll No\tName\n007\t1\tMira')).toThrow(/order/);
+  expect(() => parseList('Mira\t1\t007')).toThrow(/name/i);
+});
+test('Excel rows with empty columns after the name are read, and a missing cell names its row', () => {
+  expect(parseList(H + '1\t007\tMira\t\t\n\t\t\t\t\n2\t008\tDev\t\t')).toHaveLength(2);
+  expect(() => parseList(H + '1\t007\tMira\n2\t\tDev')).toThrow(/Row 3.*Dev/);
+  expect(() => parseList(H + '1\t007\tMira\n2\t008\t')).toThrow(/Row 3/);
+  expect(() => parseList('S.No\tRoll No\tAdm No\tName\n1\t1\t007\tMira')).toThrow(/three/);
+});
+test('names Excel has already damaged are refused', () => {
+  expect(() => parseList('1,007,????')).toThrow(/UTF-8/);
+  expect(() => parseList('1,007,\uFFFDmira')).toThrow(/UTF-8/);
+  expect(() => parseList('1,2.02E+11,Mira')).toThrow(/admission/i);
+});
+test('a line break inside a name cell becomes a space', () => {
+  expect(parseList('1,007,"Mira\nRao"')[0]!.name).toBe('Mira Rao');
+});
+
+const shot = (id: number, name: string, captured?: string) => ({ id, name, captured, original: undefined });
+test('warns when a class list or shooting order could put names on the wrong faces', () => {
+  const s = parseList('1,007,Mira\n2,007,Dev');
+  expect(orderWarnings([shot(1, 'IMG_1.jpg', '2026:11:26 10:00:00'), shot(2, 'IMG_2.jpg', '2026:11:26 10:00:09')], s.slice(0, 1))).toEqual([]);
+  expect(orderWarnings([shot(1, 'IMG_1.jpg'), shot(2, 'IMG_2.jpg')], s)[0]).toMatch(/007.*Mira.*Dev/);
+  // Two phones: the file numbers and the clocks tell different stories.
+  expect(orderWarnings([shot(1, 'IMG_1.jpg', '2026:11:26 10:00:09'), shot(2, 'IMG_2.jpg', '2026:11:26 10:00:00')], [])[0]).toMatch(/disagree/);
+  expect(orderWarnings([shot(1, 'IMG_5094.jpg'), shot(2, 'IMG_20261126_100728.jpg')], [])[0]).toMatch(/more than one/);
+  expect(orderWarnings([shot(1, 'IMG_5094.jpg'), shot(2, 'IMG_5094 (1).JPEG')], [])).toEqual([]);
+});
+test('a camera with no clock set counts as having no time', async () => {
+  const bytes = new Uint8Array(70);
+  bytes.set([255,216,255,225,0,66,69,120,105,102,0,0,73,73,42,0,8,0,0,0]);
+  bytes.set([1,0,105,135,4,0,1,0,0,0,24,0,0,0],20);
+  bytes.set([1,0,3,144,2,0,20,0,0,0,38,0,0,0],36);
+  bytes.set(new TextEncoder().encode('0000:00:00 00:00:00'),50);
+  expect(await captureTime(new File([bytes], 'shot.jpg'))).toBeUndefined();
+});
+
+test('Hindi names reach the ZIP, the captions and the list, and formulas stay text', async () => {
+  const { session, sheets } = setup();
+  session.add([pick('1.jpg'), pick('2.jpg')]);
+  await session.settled();
+  session.applyList('7-A', { order: [1, 2], naming: 'roll', students: parseList('01,0007,मीरा राव\n02,@SUM(A1),=Dev') }, new Set());
+  const text = await (await session.zip('all')).blob.text();
+  expect(sheets).toEqual([['01 मीरा राव.jpg', '02 =Dev.jpg']]);
+  expect(text).toContain('7-A/01 मीरा राव.jpg,7-A,01,0007,मीरा राव');
+  expect(text).toContain(",'@SUM(A1),'=Dev,");
+  session.clear();
+});
+
+test('a photo put back or left out after names are applied never moves another name', async () => {
+  const { session } = setup();
+  session.add([pick('1.jpg'), pick('2.jpg'), pick('3.jpg')]);
+  await session.settled();
+  session.applyList('7-A', { order: [1, 2, 3], naming: 'roll', students: parseList('1,A1,One\n2,A2,Two') }, new Set([1]));
+  const names = () => session.get().items.map((i) => i.student?.name);
+  session.leaveOut(2);
+  await session.settled();
+  expect(names()).toEqual([undefined, 'One', 'Two']);
+  session.leaveOut(1, false);
+  await session.settled();
+  expect(names()).toEqual([undefined, 'One', 'Two']);
+  await expect(session.zip('all')).rejects.toThrow(/unmatched/);
+  session.clear();
+});
+
+test('class colour matching still works after a retake and a left-out photo', async () => {
+  const { session, processor } = setup();
+  const plain = processor.process;
+  const wall = (warm: boolean) => ({ colour: (warm ? [214, 190, 152] : [220, 212, 194]) as [number, number, number], level: 0.6, plain: true });
+  processor.process = async (file, s) => {
+    const r = await plain(file, s);
+    return { ...r, analysis: { ...r.analysis, backdrop: { ...wall(file.name.includes('warm')) } as never } };
+  };
+  const drawn: unknown[] = [];
+  processor.render = async (_f, o) => { drawn.push(o.balance); return new Uint8Array([2]); };
+  session.add(['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg', '6 warm.jpg'].map((n) => pick(n)));
+  await session.settled();
+  const balance = (n: number) => session.get().items[n]!.balance;
+  expect(balance(5)).toBeTruthy();
+  session.replace(6, pick('retake.jpg').file);
+  await session.settled();
+  expect(balance(5)).toBeUndefined();
+  session.leaveOut(1);
+  session.replace(2, pick('retake warm.jpg').file);
+  await session.settled();
+  expect(balance(1)).toBeTruthy();
+  expect(drawn.at(-1)).toEqual(balance(1));
   session.clear();
 });

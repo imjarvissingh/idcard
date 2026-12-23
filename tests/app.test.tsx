@@ -145,7 +145,10 @@ test('class list previews all photos without changing the batch until applied', 
   fireEvent.input(within(dialog).getByLabelText('Paste from Excel'), { target: { value: '01\tA01\tDemo One' } });
   fireEvent.click(button('Preview list'));
   expect(await within(dialog).findByText('Demo One')).toBeTruthy();
-  expect((button('Apply matches') as HTMLButtonElement).disabled).toBe(true);
+  // The board has no face, so it starts left out and can't push a name onto the wrong photo.
+  expect(within(dialog).getByText(/1 photo with no face was left out/)).toBeTruthy();
+  fireEvent.click(button('Put back board.jpg'));
+  await waitFor(() => expect((button('Apply matches') as HTMLButtonElement).disabled).toBe(true));
   expect(session.get().items[0]!.student).toBeUndefined();
   fireEvent.click(button('Leave out board.jpg'));
   await waitFor(() => expect((button('Apply matches') as HTMLButtonElement).disabled).toBe(false));
@@ -211,4 +214,14 @@ test('multiline clipboard imports in one update without silently applying', asyn
   fireEvent.click(button('Preview list'));
   expect(await screen.findByText('Demo Test')).toBeTruthy();
   expect(session.roster('')).toBeUndefined();
+});
+
+test('a class list warns about a number used twice and never says equal counts are enough', async () => {
+  open('good.jpg', 'blink.jpg');
+  await waitFor(() => expect((button('Class list') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button('Class list'));
+  fireEvent.input(await screen.findByLabelText('Paste from Excel'), { target: { value: '1,007,Demo A\n2,007,Demo B' } });
+  fireEvent.click(button('Preview list'));
+  expect(await screen.findByText(/007 is on the list twice: Demo A and Demo B/)).toBeTruthy();
+  expect(screen.getByText(/Check every name against its face/)).toBeTruthy();
 });

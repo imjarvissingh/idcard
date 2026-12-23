@@ -242,6 +242,8 @@ progress { flex: 1; height: 10px; accent-color: var(--green); }
 .list-body .field { margin-top: 14px; font-weight: 600; }
 .list-body textarea { resize: vertical; font: inherit; font-weight: 400; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .list-body small, .list-body p { color: var(--soft); margin: 3px 0; }
+.notice.order { padding-left: 32px; background: var(--amber-wash); border-color: #dcb679; }
+.notice.order li { list-style: disc; }
 .matches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 16px; }
 .matches li { display: flex; gap: 12px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .match-photo { flex: 0 0 30%; align-self: start; aspect-ratio: 35/45; background: var(--page); border-radius: 6px; overflow: hidden; }
