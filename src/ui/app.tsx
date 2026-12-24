@@ -1,5 +1,7 @@
 import { usePage } from './pages';
-import type { CardSettings } from '../core/types';
+import { bmpSize } from '../core/bmp';
+import { outputSize } from '../core/settings';
+import type { CardSettings, FileType } from '../core/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { fromDrop, fromInput, type Picked } from '../core/files';
@@ -42,7 +44,9 @@ export function App({ session, save }: AppProps) {
       prompt.current?.scrollIntoView?.({ block: 'center' });
     }
   }, [asking]);
-  const [zipping, setZipping] = useState(false);
+  /** Cards put in the ZIP so far, or null when none is being made. */
+  const [zipped, setZipped] = useState<number | null>(null);
+  const zipping = zipped !== null;
   const [problem, setProblem] = useState('');
 
   const counts = useMemo(() => {
@@ -81,17 +85,17 @@ export function App({ session, save }: AppProps) {
 
   const download = async (which: 'ready' | 'all') => {
     setAsking(false);
-    setZipping(true);
+    setZipped(0);
     setProblem('');
     try {
-      const { blob } = await session.zip(which);
+      const { blob } = await session.zip(which, (n) => { if (n % 20 === 0) setZipped(n); });
       const d = new Date();
       const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
       save(blob, `id-card-photos-${day}.zip`);
     } catch {
       setProblem('The ZIP could not be made. Try again, or download one class at a time.');
     } finally {
-      setZipping(false);
+      setZipped(null);
     }
   };
 
@@ -146,8 +150,8 @@ export function App({ session, save }: AppProps) {
               </div>
               <label class="tick"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.currentTarget.checked)} /><span>Show guides</span></label>
               <button class="quiet" onClick={() => { if (!unsaved || confirm('Clear all photos? Crops you haven’t downloaded will be lost.')) session.clear(); }}>Clear all</button>
-              <button class="main" disabled={unmatched || !canSave || pending > 0 || zipping} onClick={() => (counts.check || counts['no-crop'] ? setAsking(true) : void download('all'))}>
-                {zipping ? 'Making ZIP…' : `Download ${photos(canSave)}`}
+              <button class="main" disabled={unmatched || !canSave || pending > 0 || zipping} onClick={() => setAsking(true)}>
+                {zipping ? `Making ZIP… ${photos(zipped)}` : `Download ${photos(canSave)}`}
               </button>
             </div>
 
@@ -163,15 +167,19 @@ export function App({ session, save }: AppProps) {
 
             {asking && !unmatched && !pending && (
               <div ref={prompt} tabIndex={-1} class="notice ask" role="alertdialog" aria-label="Download">
-                {counts.check === 0 ? <>
-                  <p>{photos(counts['no-crop'])} without a crop will be left out. See “Photos to check.csv” in the ZIP for names and reasons.</p>
-                  <button onClick={() => { setAsking(false); setFilter('no-crop'); }}>Review missing crops</button>
-                  <button class="main" onClick={() => void download('ready')}>Download {photos(counts.ready)}</button>
-                </> : <>
-                  <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
+                {counts.check > 0
+                  ? <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
+                  : counts['no-crop'] > 0 && <p>{photos(counts['no-crop'])} without a crop will be left out. See “Photos to check.csv” in the ZIP for names and reasons.</p>}
+                <FileTypes settings={settings} count={canSave} onChange={(fileType) => session.update({ fileType })} />
+                {counts.check > 0 ? <>
                   <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
                   {counts.ready > 0 && <button onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
                   <button class="main" onClick={() => void download('all')}>Download all {canSave}</button>
+                </> : <>
+                  {counts['no-crop'] > 0
+                    ? <button onClick={() => { setAsking(false); setFilter('no-crop'); }}>Review missing crops</button>
+                    : <button onClick={() => setAsking(false)}>Cancel</button>}
+                  <button class="main" onClick={() => void download('ready')}>Download {photos(counts.ready)}</button>
                 </>}
               </div>
             )}
@@ -201,6 +209,27 @@ export function App({ session, save }: AppProps) {
         />
       )}
     </div>
+  );
+}
+
+/** The last thing to choose before the ZIP is made. The choice is remembered with the card settings. */
+function FileTypes({ settings, count, onChange }: { settings: CardSettings; count: number; onChange(t: FileType): void }) {
+  const { width, height } = outputSize(settings);
+  const mb = (bmpSize(width, height) * count) / 1e6;
+  const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+  return (
+    <fieldset class="file-types">
+      <legend>File type</legend>
+      {(['raw', 'bmp'] as const).map((type) => (
+        <label key={type}>
+          <input type="radio" name="file-type" checked={settings.fileType === type} onChange={() => onChange(type)} />
+          {type === 'raw' ? 'Same as raw photos' : 'BMP'}
+        </label>
+      ))}
+      <small>{settings.fileType === 'raw'
+        ? 'JPG photos keep their exact names. PNG and HEIC photos come out as JPG.'
+        : `For ID card software. About ${size} for ${photos(count)} once unzipped.`}</small>
+    </fieldset>
   );
 }
 

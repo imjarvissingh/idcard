@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { bmpSize } from '../src/core/bmp';
 import type { Picked } from '../src/core/files';
 import { frameFace } from '../src/core/framing';
 import type { Processor } from '../src/core/processor';
 import { groupOf, Session, type Item } from '../src/core/session';
 import { SCHOOL_PRESET as S } from '../src/core/settings';
-import { LocalProcessor, loadAnalyser, openPhoto } from './support/node';
+import { canvas, LocalProcessor, loadAnalyser, openPhoto } from './support/node';
 
 // These run the real face models on made-up faces.
 const fixture = (name: string, folder = '', as = name): Picked => ({
@@ -110,12 +111,78 @@ describe('a batch of photos', () => {
   });
 });
 
+test('brightness changes the pictures on the cards, never the frame, the names or the warnings', async () => {
+  const s = open();
+  s.add([fixture('portrait-1.jpg', '5-D'), fixture('portrait-2.jpg', '5-D', 'IMG_2.JPG'), fixture('portrait-3.jpg', '5-D')]);
+  const before = await latest(s);
+  const bytes = async (items: readonly Item[]) => Promise.all(items.map(async (i) => Buffer.from(await i.jpeg!.arrayBuffer()).toString('base64')));
+  const light = async (items: readonly Item[]) => Promise.all(items.map(async (i) => {
+    const card = await openPhoto(new Uint8Array(await i.jpeg!.arrayBuffer()));
+    const c = canvas(card.width, card.height).getContext('2d')!;
+    c.drawImage(card.source, 0, 0);
+    const px = c.getImageData(0, 0, card.width, card.height).data;
+    return { mean: px.reduce((t, v, n) => (n % 4 === 3 ? t : t + v), 0) / (px.length * 0.75), edge: [px[0], px[1], px[2]] };
+  }));
+  const frames = (items: readonly Item[]) => items.map((i) => [i.name, i.crop, i.flags, i.gain, i.balance]);
+  const [plain, first] = [await light(before), await bytes(before)];
+  s.update({ brightness: 0.25 });
+  const up = await latest(s);
+  s.update({ brightness: -0.25 });
+  const down = await latest(s);
+  const [lighter, darker] = [await light(up), await light(down)];
+  plain.forEach((p, n) => {
+    expect(lighter[n]!.mean).toBeGreaterThan(p.mean + 10);
+    expect(darker[n]!.mean).toBeLessThan(p.mean - 10);
+    // The grey cutting line is not part of the photo.
+    lighter[n]!.edge.forEach((v) => expect(Math.abs(v! - 200)).toBeLessThan(12));
+  });
+  expect(frames(up)).toEqual(frames(before));
+  expect(frames(down)).toEqual(frames(before));
+  // Photos added while brightness is set come out like the ones already there.
+  const late = open();
+  late.update({ brightness: 0.25 });
+  late.add([fixture('portrait-1.jpg', '5-D'), fixture('portrait-2.jpg', '5-D', 'IMG_2.JPG'), fixture('portrait-3.jpg', '5-D')]);
+  expect(await bytes(await latest(late))).toEqual(await bytes(up));
+  s.update({ brightness: 0 });
+  expect(await bytes(await latest(s))).toEqual(first);
+}, 30_000);
+
+test('BMP cards are the same pictures as the JPEGs, at 24 bits and true print size', async () => {
+  const s = open();
+  s.add([fixture('portrait-1.jpg', '5-D', 'IMG_1.JPG'), fixture('iphone.heic', '5-D')]);
+  const items = await latest(s);
+  for (const i of items) {
+    const bmp = await local.bmp(i.jpeg!, 300);
+    const head = new DataView(bmp.buffer, bmp.byteOffset);
+    expect(bmp.length).toBe(bmpSize(413, 531));
+    expect([String.fromCharCode(bmp[0]!, bmp[1]!), head.getUint32(2, true), head.getInt32(18, true), head.getInt32(22, true), head.getUint16(28, true), head.getInt32(38, true)])
+      .toEqual(['BM', bmp.length, 413, 531, 24, 11811]);
+    const pixels = async (data: Uint8Array) => {
+      const p = await openPhoto(data);
+      const c = canvas(p.width, p.height).getContext('2d')!;
+      c.drawImage(p.source, 0, 0);
+      return Buffer.from(c.getImageData(0, 0, p.width, p.height).data);
+    };
+    expect((await pixels(bmp)).equals(await pixels(new Uint8Array(await i.jpeg!.arrayBuffer())))).toBe(true);
+  }
+  s.update({ fileType: 'bmp' });
+  // Choosing a file type must not redraw anything.
+  expect((await latest(s)).map((i) => i.jpeg)).toEqual(items.map((i) => i.jpeg));
+  const done: number[] = [];
+  const { blob } = await s.zip('all', (n) => done.push(n));
+  expect(done).toEqual([1, 2]);
+  const text = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+  for (const name of ['5-D/IMG_1.bmp', '5-D/iphone.bmp', 'A4 sheets/5-D_A4_sheet_1.jpg']) expect(text).toContain(name);
+  expect(text).not.toContain('5-D/IMG_1.JPG');
+}, 30_000);
+
 test('one photo that fails to redraw doesn’t stop the others or stay in the ZIP', async () => {
   const s = open({
     lanes: 2,
     process: (f, c) => local.process(f, c),
     preview: (f) => local.preview(f),
     sheet: (p, t, c) => local.sheet(p, t, c),
+    bmp: (j, d) => local.bmp(j, d),
     render: async (f, o) => {
       if (f.name === 'bad.jpg') throw new Error('out of memory');
       return local.render(f, o);

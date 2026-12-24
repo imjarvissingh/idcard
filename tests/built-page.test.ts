@@ -104,4 +104,38 @@ test.skipIf(!existsSync(page))('the finished app saves a ZIP with the right name
     "7-A/01 मीरा राव.jpg,7-A,01,0071,मीरा राव,IMG_2.jpg,IMG_2.jpg",
     "7-A/02 =Dev.jpg,7-A,02,0072,'=Dev,IMG_10.jpg,IMG_10.jpg",
   ]);
+
+  // The same batch again, lighter and as BMP.
+  const first = await loadImage(readFileSync(join(dir, '7-A/01 मीरा राव.jpg')));
+  const slider = screen.getByLabelText(/^Brightness/);
+  const shown = () => screen.getAllByAltText(/^Cropped photo/).map((i) => (i as HTMLImageElement).src);
+  const old = shown();
+  // What a browser sends while a slider is dragged.
+  fireEvent.input(slider, { target: { value: '30' } });
+  await waitFor(() => {
+    expect(shown().some((src) => old.includes(src))).toBe(false);
+    expect(button(/^Download 2/).disabled).toBe(false);
+  }, { timeout: 30_000 });
+  saved = undefined;
+  fireEvent.click(button(/^Download 2/));
+  fireEvent.click(await screen.findByLabelText('BMP'));
+  fireEvent.click(await screen.findByRole('button', { name: /^Download all/ }));
+  await waitFor(() => expect(saved).toBeTruthy(), { timeout: 20_000 });
+  const again = join(dir, 'again');
+  writeFileSync(join(dir, 'bmp.zip'), new Uint8Array(await saved!.blob.arrayBuffer()));
+  execFileSync('unzip', ['-q', join(dir, 'bmp.zip'), '-d', again]);
+  const light = (image: Awaited<ReturnType<typeof loadImage>>) => {
+    const ctx = createCanvas(image.width, image.height).getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return ctx.getImageData(0, 0, image.width, image.height).data.reduce((t, v) => t + v, 0) / (image.width * image.height);
+  };
+  for (const name of ['7-A/01 मीरा राव.bmp', '7-A/02 =Dev.bmp']) {
+    const bytes = readFileSync(join(again, name));
+    expect([bytes.toString('latin1', 0, 2), bytes.length, bytes.readUInt16LE(28)]).toEqual(['BM', 658494, 24]);
+    const card = await loadImage(bytes);
+    expect([card.width, card.height]).toEqual([413, 531]);
+    if (name.includes('01')) expect(light(card)).toBeGreaterThan(light(first) + 20);
+  }
+  const lighter = await loadImage(readFileSync(join(again, 'A4 sheets/7-A_A4_sheet_1.jpg')));
+  expect(light(lighter)).toBeGreaterThan(light(sheet));
 }, 90_000);

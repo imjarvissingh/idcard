@@ -120,13 +120,22 @@ export function tint([r, g, b]: Rgb) {
   return { r: r / sum, g: g / sum };
 }
 
+/**
+ * The brightness staff choose for every photo. Lighter opens up the shadows and skin most and keeps white as white,
+ * so shirts and walls never turn grey or burn out. Darker brings everything down together.
+ */
+function brighten(light: number, brightness: number) {
+  const step = 8 ** brightness;
+  return brightness > 0 ? (light * step) / (1 + light * (step - 1)) : light * step;
+}
+
 /** One curve for the whole picture, with a soft shoulder so bright shirts don't burn out. */
-export function gainCurve(gain: number): Uint8ClampedArray {
+export function gainCurve(gain: number, brightness = 0): Uint8ClampedArray {
   const knee = 0.8;
   return Uint8ClampedArray.from({ length: 256 }, (_, v) => {
     const z = LINEAR[v]! * gain;
     const l = gain <= 1 || z <= knee ? z : knee + (1 - knee) * (1 - Math.exp(-(z - knee) / (1 - knee)));
-    return toSrgb(l);
+    return toSrgb(brighten(l, brightness));
   });
 }
 
@@ -142,8 +151,9 @@ export function applyCurves(rgba: Uint8ClampedArray, curves: readonly Uint8Clamp
   }
 }
 
-/** The curves for one photo: its brightness step, times its colour step in each channel. */
-export const photoCurves = (gain: number, balance: Rgb = [1, 1, 1]) => balance.map((c) => gainCurve(gain * c));
+/** The curves for one photo: its brightness step, times its colour step in each channel, then the brightness staff chose. */
+export const photoCurves = (gain: number, balance: Rgb = [1, 1, 1], brightness = 0) =>
+  balance.map((c) => gainCurve(gain * c, brightness));
 
 export const COLOUR = {
   /** Share of the class that may be warmer than the shade taken as the real wall. */

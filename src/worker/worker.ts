@@ -1,5 +1,5 @@
 import { Analyser } from '../core/analyser';
-import { processPhoto, type Preview } from '../core/processor';
+import { processPhoto, toBmp, type Preview } from '../core/processor';
 import { renderCard } from '../core/render';
 import { renderSheet } from '../core/sheet';
 import type { CanvasFactory, Photo } from '../core/types';
@@ -47,6 +47,12 @@ async function run(job: ToWorker): Promise<{ value: unknown; transfer?: Transfer
     case 'preview': {
       const value = await withPhoto(job.file, makePreview);
       return { value, transfer: [value.image] };
+    }
+    case 'bmp': {
+      const image = await createImageBitmap(job.jpeg);
+      const value = toBmp({ image, width: image.width, height: image.height }, job.dpi, canvas);
+      image.close();
+      return { value, transfer: [value.buffer] };
     }
     case 'sheet': {
       const photos = await Promise.all(job.photos.map(async (p) => ({ name: p.name, image: await createImageBitmap(p.jpeg) })));

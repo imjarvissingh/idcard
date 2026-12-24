@@ -55,7 +55,7 @@ export function ClassList({ session, folder, items, close }: Props) {
     : guessed + ' photos with no face were left out. Put back any that show a student.');
   const matched = included.length === present.length;
   const slots = new Map(included.map((p, n) => [p.id, n]));
-  const filenames = outputNames(included.map((p, n) => ({ folder: '', name: proposedName(p, present[n], naming) })));
+  const filenames = outputNames(included.map((p, n) => ({ folder: '', name: proposedName(p, present[n], naming) })), session.get().settings.fileType);
 
   function preview(value: string) {
     try {

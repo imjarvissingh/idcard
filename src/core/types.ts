@@ -88,6 +88,9 @@ export interface Analysis {
   backdrop: Backdrop | null;
 }
 
+/** `raw` keeps each photo's own name and JPG ending. `bmp` saves every card as a 24-bit BMP. */
+export type FileType = 'raw' | 'bmp';
+
 export interface CardSettings {
   widthMm: number;
   heightMm: number;
@@ -96,9 +99,13 @@ export interface CardSettings {
   headSize: number;
   /** Distance from the top of the card to the eyes, as a share of card height. */
   eyeLine: number;
+  /** Lighter (up to 0.5) or darker (down to -0.5) for every photo. 0 leaves them as they are. */
+  brightness: number;
   straighten: boolean;
   evenBrightness: boolean;
   border: boolean;
   /** Also put A4 print sheets in the ZIP. */
   sheets: boolean;
+  /** What the cards in the ZIP are saved as. */
+  fileType: FileType;
 }

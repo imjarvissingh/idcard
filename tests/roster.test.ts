@@ -43,6 +43,7 @@ function setup() {
       };
     },
     async render() { return new Uint8Array([2]); },
+    async bmp() { return new Uint8Array([4]); },
     async sheet(photos) { sheets.push(photos.map(p => p.name)); return new Uint8Array([3]); },
     async preview() { throw Error(); },
   };

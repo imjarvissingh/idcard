@@ -22,6 +22,7 @@ test('2000 cards export in order with bounded sheet work and release preview URL
       return bytes;
     },
     async render() { return bytes; },
+    async bmp() { return bytes; },
     async preview() { throw Error(); },
   };
   const session = new Session(processor, { urls: {
@@ -45,6 +46,7 @@ test('an export cannot mark a replacement batch downloaded or include its warnin
     async process() { throw Error('broken'); },
     async render() { throw Error(); },
     async sheet() { throw Error(); },
+    async bmp() { throw Error(); },
     async preview() { throw Error(); },
   });
   session.add([{ file: new File([], 'old.jpg'), folder: '' }]);
@@ -72,6 +74,7 @@ test('finishing a new class does not measure earlier walls again', async () => {
     },
     async render() { throw Error(); },
     async sheet() { throw Error(); },
+    async bmp() { throw Error(); },
     async preview() { throw Error(); },
   });
   session.add(Array.from({ length: 50 }, (_, i) => ({ file: new File([], 'photo.jpg'), folder: String(i) })));

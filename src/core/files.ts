@@ -1,3 +1,5 @@
+import type { FileType } from './types';
+
 export interface Picked {
   file: File;
   /** Folder the photo came from, such as "5-F". Empty for loose files. */
@@ -28,15 +30,18 @@ const cleanPart = (part: string) => {
 
 const JPEG = /\.jpe?g$/i;
 
+const BMP = /\.bmp$/i;
+
 /**
  * Names for the ZIP: the original name and folder. Crops are JPEGs, so a JPEG keeps its own ending (.JPG, .jpeg)
- * and other kinds, such as HEIC and PNG, get .jpg.
+ * and other kinds, such as HEIC and PNG, get .jpg. When cards are saved as BMP, every name ends in .bmp instead.
  * Two photos that would land on the same name get " (2)", " (3)" and so on, but never a name another photo already has.
  */
-export function outputNames(items: { name: string; folder: string }[]): string[] {
+export function outputNames(items: { name: string; folder: string }[], fileType: FileType = 'raw'): string[] {
+  const own = fileType === 'bmp' ? BMP : JPEG;
   const wanted = items.map(({ name, folder }) => {
     const dir = folder.split('/').filter(Boolean).map(cleanPart);
-    const ending = JPEG.exec(name)?.[0] ?? '.jpg';
+    const ending = own.exec(name)?.[0] ?? (fileType === 'bmp' ? '.bmp' : '.jpg');
     const base = cleanPart(name.replace(/\.[^.]+$/, ''));
     return (n: number) => [...dir, `${base}${n > 1 ? ` (${n})` : ''}${ending}`].join('/');
   });
@@ -51,8 +56,8 @@ export function outputNames(items: { name: string; folder: string }[]): string[]
   };
   // Photos that can keep their exact name come first, then the ones whose ending changes, then the doubles.
   const order = items.map((_, i) => i);
-  const kept = order.filter((i) => JPEG.test(items[i]!.name));
-  const changed = order.filter((i) => !JPEG.test(items[i]!.name));
+  const kept = order.filter((i) => own.test(items[i]!.name));
+  const changed = order.filter((i) => !own.test(items[i]!.name));
   const doubles = new Set([...kept, ...changed].filter((i) => !claim(i, 1)));
   for (const i of order) if (doubles.has(i)) for (let n = 2; !claim(i, n); n++);
   return result;

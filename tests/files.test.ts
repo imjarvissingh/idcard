@@ -21,6 +21,11 @@ describe('names in the ZIP', () => {
     expect(names('a.jpg', 'a.jpg', 'a (2).jpg')).toEqual(['a.jpg', 'a (3).jpg', 'a (2).jpg']);
     expect(names('IMG_1.HEIC', 'IMG_1.jpg')).toEqual(['IMG_1 (2).jpg', 'IMG_1.jpg']);
   });
+  test('saved as BMP, every name keeps its stem and folder and ends in .bmp', () => {
+    const bmp = (...raw: string[]) => outputNames(raw.map((name) => ({ name, folder: '5-D' })), 'bmp').map((n) => n.slice(4));
+    expect(bmp('IMG_1.JPG', 'IMG_2.jpeg', 'scan.v2.png', '7 छात्र.HEIC')).toEqual(['IMG_1.bmp', 'IMG_2.bmp', 'scan.v2.bmp', '7 छात्र.bmp']);
+    expect(bmp('a.JPG', 'a.jpeg', 'a.BMP')).toEqual(['a (2).bmp', 'a (3).bmp', 'a.BMP']);
+  });
   test('cannot climb out of the ZIP folder', () => {
     expect(names('../../x/a.jpg')).toEqual(['_/_/x/a.jpg']);
     expect(names('5:D/a?.jpg')).toEqual(['5_D/a_.jpg']);

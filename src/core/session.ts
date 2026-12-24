@@ -1,6 +1,6 @@
 import { captureTime } from './capture';
 import { proposedName, type Roster, type Student } from './roster';
-import { downloadZip } from 'client-zip';
+import { makeZip } from 'client-zip';
 import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
 import { findFlags, FLAG_TEXT } from './flags';
 import { autoCrop } from './framing';
@@ -229,7 +229,7 @@ export class Session {
   }
 
   /** The ZIP, with class folders kept. `all` also takes photos that still have warnings. */
-  async zip(which: 'ready' | 'all'): Promise<{ blob: Blob; count: number }> {
+  async zip(which: 'ready' | 'all', onCard: (done: number) => void = () => {}): Promise<{ blob: Blob; count: number }> {
     await this.settled();
     const candidates = this.items.filter(i => !i.leftOut);
     if (candidates.some(i => this.lists.has(i.folder) && !i.student)) throw Error('Review the class list for unmatched photos.');
@@ -237,7 +237,7 @@ export class Session {
     // reassigns a filename that belonged to someone else in the preview.
     const paths = outputNames(candidates.map(i => ({
       folder: i.folder, name: proposedName(i, i.student, this.lists.get(i.folder)?.naming ?? 'original'),
-    })));
+    })), this.settings.fileType);
     const names: string[] = [];
     const take = candidates.filter((i, n) => {
       if (!i.jpeg || !(groupOf(i) === 'ready' || (which === 'all' && groupOf(i) === 'check'))) return false;
@@ -247,9 +247,15 @@ export class Session {
     const captions = take.map((i, n) => ({ ...i, name: names[n]!.split('/').pop()! }));
     const items = this.items;
     const settings = this.settings;
+    const cards = settings.fileType === 'bmp' ? this.bmps(take, settings.dpi) : take.map((i) => i.jpeg!);
     const pages = settings.sheets ? this.sheets(captions, settings) : [];
     async function* entries() {
-      for (const [n, i] of take.entries()) yield { name: names[n]!, input: i.jpeg! };
+      let n = 0;
+      // BMPs shrink by about 40% in the ZIP. JPEGs are already as small as they get.
+      for await (const input of cards) {
+        yield { name: names[n]!, input, compress: settings.fileType === 'bmp' };
+        onCard(++n);
+      }
       yield* pages;
       if (items.some(i => i.student)) yield {
         name: 'Student files.csv',
@@ -272,10 +278,18 @@ export class Session {
         };
       }
     }
-    const blob = await downloadZip(entries()).blob();
+    const blob = await collect(makeZip(entries()));
     if (this.items === items && this.settings === settings) this.downloaded = true;
     this.changed();
     return { blob, count: take.length };
+  }
+
+  /** The finished crops as BMPs, only a few at a time: 2,000 of them take 1.3 GB. */
+  private async *bmps(take: Item[], dpi: number) {
+    const { lanes } = this.processor;
+    for (let start = 0; start < take.length; start += lanes) {
+      yield* await Promise.all(take.slice(start, start + lanes).map((i) => this.processor.bmp(i.jpeg!, dpi)));
+    }
   }
 
   /** A4 pages of the same photos, a set for each class. */
@@ -304,8 +318,8 @@ export class Session {
   private keyFor(i: Item, settings = this.settings): string {
     const known = this.keys.get(i);
     if (known?.settings === settings) return known.key;
-    const { widthMm, heightMm, dpi, border } = settings;
-    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border]);
+    const { widthMm, heightMm, dpi, border, brightness } = settings;
+    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border, brightness]);
     this.keys.set(i, { settings, key });
     return key;
   }
@@ -430,6 +444,27 @@ export class Session {
       this.view = this.snapshot();
       for (const fn of this.listeners) fn();
     });
+  }
+}
+
+/** Hands the ZIP to the browser in pieces as it is made. The browser can keep those on disk, so a big ZIP doesn't fill the tab's memory. */
+async function collect(zip: ReadableStream<Uint8Array>): Promise<Blob> {
+  const reader = zip.getReader();
+  const parts: Blob[] = [];
+  let held: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) {
+      held.push(value);
+      size += value.length;
+    }
+    if (size >= 16_000_000 || done) {
+      parts.push(new Blob(held as BlobPart[]));
+      held = [];
+      size = 0;
+    }
+    if (done) return new Blob(parts, { type: 'application/zip' });
   }
 }
 

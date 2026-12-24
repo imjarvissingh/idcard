@@ -22,6 +22,7 @@ describe('card size', () => {
 });
 
 test('settings saved by the first version move to the new preset, but staff choices stay', () => {
+  expect(cleanSettings({ brightness: 7, fileType: 'gif' as never })).toEqual({ ...S, brightness: 0.5 });
   expect(cleanSettings(dropOldPreset({ ...S, headSize: 0.61, eyeLine: 0.38, border: false }))).toEqual({ ...S, border: false });
   expect(dropOldPreset({ headSize: 0.7, eyeLine: 0.38 })).toEqual({ headSize: 0.7, eyeLine: 0.38 });
   expect(dropOldPreset(null)).toBeNull();

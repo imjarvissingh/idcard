@@ -15,6 +15,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 
 - Takes JPG, PNG, WebP and iPhone HEIC, as loose photos or whole class folders
 - Crops to 35 x 45 mm at 300 DPI (413 x 531 px). Size, head size and eye line can be changed
+- Makes every photo lighter or darker with one **Brightness** slider, from −50 to +50
 - Finds the top of the hair against a plain wall and leaves room for it, with the eyes still on the line
 - Straightens tilted heads, and evens out brightness and colour across a class by comparing the wall, never the face
 - Marks photos to check or retake: no face, several faces, face or hair cut off, too far away, blurry,
@@ -23,10 +24,11 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Matches a class list to photos in shooting order, with a preview and corrections for absences and repeats
 - Replaces a photo with a retake while keeping its student, class and position
 - Downloads one ZIP with class folders, the exact original file names by default (HEIC and PNG photos get .jpg), and a list of photos to check
+- Asks for the file type at download: **Same as raw photos** (JPG photos keep their exact names, PNG and HEIC photos come out as JPG), or **BMP** for ID card software (same names ending in .bmp, 24-bit, about 0.66 MB a photo). Print sheets stay JPG
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
-It only crops, turns, resizes and applies one brightness step and one colour step to the whole picture. The colour step is for photos
-that came out more orange than the rest of the class in front of the same wall. It needs at least five photos in the folder. Where a photo ends above the head,
+It only crops, turns and resizes, then changes the whole picture at once: one brightness step and one colour step to match the class, and
+the brightness staff choose. The colour step is for photos that came out more orange than the rest of the class in front of the same wall. It needs at least five photos in the folder. Where a photo ends above the head,
 the plain wall is carried on to the edge of the card. Faces are not retouched.
 
 ## Crop and download without a class list
@@ -52,7 +54,7 @@ lasts until you clear the batch. Each class folder still matches separately. Tur
 5. Choose original names, admission numbers or roll numbers with names. Duplicate names receive a number in parentheses. ZIP paths and A4 captions use the resulting names. **Student files.csv** links exported cards to the class, student, original and current photo. Only exported photos are listed.
 6. Use **Replace photo** on a card for a retake. Check its new warnings. Adding more photos to a matched folder requires reviewing any new matches before download.
 
-Only card settings persist. Clearing the batch removes the list. Keep the downloaded ZIP private because it contains student details.
+Only card settings persist, except **Brightness**, which starts at 0 each time the page is opened. Clearing the batch removes the list. Keep the downloaded ZIP private because it contains student details.
 
 ## Run it
 

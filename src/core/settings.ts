@@ -10,10 +10,12 @@ export const SCHOOL_PRESET: CardSettings = {
   dpi: 300,
   headSize: 0.59,
   eyeLine: 0.39,
+  brightness: 0,
   straighten: true,
   evenBrightness: true,
   border: true,
   sheets: true,
+  fileType: 'raw',
 };
 
 export const LIMITS = {
@@ -21,6 +23,7 @@ export const LIMITS = {
   dpi: { min: 150, max: 600 },
   headSize: { min: 0.4, max: 0.85 },
   eyeLine: { min: 0.25, max: 0.55 },
+  brightness: { min: -0.5, max: 0.5 },
 } as const;
 
 export function outputSize(s: Pick<CardSettings, 'widthMm' | 'heightMm' | 'dpi'>) {
@@ -54,9 +57,11 @@ export function cleanSettings(input: Partial<CardSettings> | null | undefined): 
     dpi: Math.round(clamp(s.dpi, LIMITS.dpi.min, LIMITS.dpi.max, p.dpi)),
     headSize: clamp(s.headSize, LIMITS.headSize.min, LIMITS.headSize.max, p.headSize),
     eyeLine: clamp(s.eyeLine, LIMITS.eyeLine.min, LIMITS.eyeLine.max, p.eyeLine),
+    brightness: clamp(s.brightness, LIMITS.brightness.min, LIMITS.brightness.max, p.brightness),
     straighten: flag(s.straighten, p.straighten),
     evenBrightness: flag(s.evenBrightness, p.evenBrightness),
     border: flag(s.border, p.border),
     sheets: flag(s.sheets, p.sheets),
+    fileType: s.fileType === 'bmp' ? 'bmp' : p.fileType,
   };
 }

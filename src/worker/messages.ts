@@ -10,6 +10,7 @@ export type Job =
   | { kind: 'process'; file: File; settings: CardSettings }
   | { kind: 'render'; file: File; options: RenderOptions }
   | { kind: 'preview'; file: File }
+  | { kind: 'bmp'; jpeg: Blob; dpi: number }
   | { kind: 'sheet'; photos: { jpeg: Blob; name: string }[]; text: SheetText; settings: CardSettings };
 
 export type ToWorker = Job & { id: number };

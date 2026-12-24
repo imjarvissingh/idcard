@@ -28,6 +28,7 @@ const fake: Processor = {
   },
   render: async () => new Uint8Array([4, 5, 6]),
   sheet: async () => new Uint8Array([7]),
+  bmp: async () => new Uint8Array([8]),
   preview: async () => ({ image: { close() {} } as ImageBitmap, scale: 1 }),
 };
 const urls = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
@@ -81,13 +82,49 @@ describe('staff screens', () => {
     expect(save.mock.calls[0]![1]).toMatch(/^id-card-photos-\d{4}-\d\d-\d\d\.zip$/);
   });
 
-  test('download at once when everything is fine', async () => {
+  test('when everything is fine, only ask for the file type', async () => {
     const { save } = open('good.jpg', 'blink.jpg');
     await waitFor(() => button('Looks fine'));
     fireEvent.click(button('Looks fine'));
     await waitFor(() => expect(screen.queryByText('Eyes may be closed')).toBeNull());
     fireEvent.click(button('Download 2 photos'));
+    const ask = await screen.findByRole('alertdialog');
+    expect((within(ask).getByLabelText('Same as raw photos') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(button('Cancel', ask));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(button('Download 2 photos'));
+    fireEvent.click(button('Download 2 photos', await screen.findByRole('alertdialog')));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(await save.mock.calls[0]![0].text()).toContain('good.jpg');
+  });
+
+  test('download as BMP, and remember it', async () => {
+    const { session, save } = open('good.jpg');
+    await waitFor(() => expect((button('Download 1 photo') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Download 1 photo'));
+    const ask = await screen.findByRole('alertdialog');
+    fireEvent.click(within(ask).getByLabelText('BMP'));
+    await waitFor(() => expect(ask.textContent).toContain('About 1 MB for 1 photo'));
+    fireEvent.click(button('Download 1 photo', ask));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const text = await save.mock.calls[0]![0].text();
+    expect(text).toContain('good.bmp');
+    expect(text).not.toContain('good.jpg');
+    expect(session.get().settings.fileType).toBe('bmp');
+    expect(screen.getByText('413 × 531 pixels, BMP')).toBeTruthy();
+  });
+
+  test('change the brightness of every photo and put it back', async () => {
+    const { session } = open('good.jpg');
+    await waitFor(() => button('Adjust'));
+    const slider = screen.getByLabelText(/^Brightness/) as HTMLInputElement;
+    expect([slider.min, slider.max, slider.value, slider.getAttribute('aria-valuetext')]).toEqual(['-50', '50', '0', '0']);
+    fireEvent.input(slider, { target: { value: '20' } });
+    expect(slider.closest('label')!.textContent).toBe('Brightness +20');
+    await waitFor(() => expect(session.get().settings.brightness).toBe(0.2));
+    fireEvent.click(button('Back to school settings'));
+    await waitFor(() => expect(session.get().settings.brightness).toBe(0));
   });
 
   test('move a crop by hand and save it', async () => {
@@ -249,6 +286,7 @@ test('mount nearby classes only and export every class without sheets', async ()
   expect(document.querySelectorAll('li.card')).toHaveLength(1);
   expect((grids[0] as HTMLElement).style.height).toBe('350px');
   fireEvent.click(button('Download 50 photos'));
+  fireEvent.click(button('Download 50 photos', await screen.findByRole('alertdialog')));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   const contents = await save.mock.calls[0]![0].text();
   expect(contents).toContain('Class 0/good.jpg');

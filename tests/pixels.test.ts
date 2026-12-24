@@ -31,6 +31,28 @@ describe('evening out brightness', () => {
   });
 });
 
+describe('the brightness staff choose', () => {
+  const at = (brightness: number, gain = 1) => [...gainCurve(gain, brightness)];
+  test('changes nothing at 0', () => {
+    for (const gain of [0.85, 1, 1.4]) expect(at(0, gain)).toEqual([...gainCurve(gain)]);
+    expect(at(0)).toEqual(Array.from({ length: 256 }, (_, v) => v));
+  });
+  test('every step up is lighter and every step down is darker, with no jump at the first step', () => {
+    const steps = Array.from({ length: 21 }, (_, n) => at((n - 10) / 20));
+    steps.forEach((c, n) => {
+      expect(c.every((v, i) => i === 0 || v >= c[i - 1]!)).toBe(true);
+      if (n) expect(c.every((v, i) => v >= steps[n - 1]![i]!)).toBe(true);
+      if (n) expect(c[128]!).toBeGreaterThan(steps[n - 1]![128]!);
+    });
+    expect(at(0.05)[128]! - 128).toBeLessThan(8);
+  });
+  test('white stays white when photos are made lighter', () => {
+    expect(at(0.05)[255]).toBe(255);
+    expect(at(0.5)[255]).toBe(255);
+    expect(at(-0.5)[255]).toBeLessThan(200);
+  });
+});
+
 test('a busy background is not treated as a wall', () => {
   const busy = new Uint8ClampedArray(24 * 24 * 4).map((_, i) => ((i >> 2) % 7 < 3 ? 30 : 230));
   expect(readBackdrop([[busy], [busy]])?.plain).toBe(false);

@@ -44,10 +44,11 @@ export function SettingsPanel({ settings: s, onChange }: Props) {
         </div>
       )}
       <NumberField label="Print quality, DPI" value={s.dpi} limits={LIMITS.dpi} onChange={(dpi) => onChange({ dpi })} />
-      <p class="note">{size.width} × {size.height} pixels, JPG</p>
+      <p class="note">{size.width} × {size.height} pixels, {s.fileType === 'bmp' ? 'BMP' : 'JPG'}</p>
 
       <Share label="Head size" value={s.headSize} limits={LIMITS.headSize} onChange={(headSize) => onChange({ headSize })} />
       <Share label="Eyes from top" value={s.eyeLine} limits={LIMITS.eyeLine} onChange={(eyeLine) => onChange({ eyeLine })} />
+      <Share label="Brightness" value={s.brightness} limits={LIMITS.brightness} step={5} show={signed} onChange={(brightness) => onChange({ brightness })} />
 
       <Tick label="Straighten tilted heads" on={s.straighten} onChange={(straighten) => onChange({ straighten })} />
       <Tick
@@ -87,16 +88,22 @@ function NumberField(p: { label: string; value: number; limits: { min: number; m
   );
 }
 
-function Share(p: { label: string; value: number; limits: { min: number; max: number }; onChange(v: number): void }) {
+const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+
+function Share(p: {
+  label: string; value: number; limits: { min: number; max: number }; step?: number;
+  show?(v: number): string; onChange(v: number): void;
+}) {
   const [draft, setDraft] = useState<number | null>(null);
   const shown = draft ?? Math.round(p.value * 100);
+  const text = p.show?.(shown) ?? `${shown}%`;
   return (
     <label class="field">
-      <span>{p.label} <b class="value">{shown}%</b></span>
+      <span>{p.label} <b class="value">{text}</b></span>
       <input
-        type="range" min={p.limits.min * 100} max={p.limits.max * 100} step={1} value={shown}
+        type="range" min={p.limits.min * 100} max={p.limits.max * 100} step={p.step ?? 1} value={shown} aria-valuetext={text}
         onInput={(e) => setDraft(e.currentTarget.valueAsNumber)}
-        // Redrawing starts on release, not on every step of the drag.
+        // preact/compat turns this into an input event, so the cards follow the slider while it is dragged.
         onChange={(e) => { setDraft(null); p.onChange(e.currentTarget.valueAsNumber / 100); }}
       />
     </label>

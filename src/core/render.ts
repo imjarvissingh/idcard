@@ -78,7 +78,7 @@ function wallAbove(photo: Photo, o: RenderOptions, canvas: CanvasFactory): Offsc
   return c;
 }
 
-/** Draws one card photo: crop, turn, resize and, if asked, one brightness and one colour step. Nothing else is changed. */
+/** Draws one card photo: crop, turn, resize and, if asked, brightness and one colour step. Nothing else is changed. */
 export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory): OffscreenCanvas {
   const { width, height } = outputSize(o.settings);
   const card = canvas(width, height);
@@ -102,9 +102,10 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
     ctx.restore();
   }
 
-  if (o.gain !== 1 || o.balance) {
+  const { brightness } = o.settings;
+  if (o.gain !== 1 || o.balance || brightness) {
     const data = ctx.getImageData(0, 0, width, height);
-    applyCurves(data.data as Uint8ClampedArray, photoCurves(o.gain, o.balance));
+    applyCurves(data.data as Uint8ClampedArray, photoCurves(o.gain, o.balance, brightness));
     ctx.putImageData(data, 0, 0);
   }
   if (o.settings.border) {
