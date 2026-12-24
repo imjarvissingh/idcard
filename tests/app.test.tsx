@@ -133,10 +133,10 @@ describe('staff screens', () => {
     const before = session.get().items[0]!.crop!;
     fireEvent.click(button('Adjust'));
     const dialog = screen.getByLabelText('Adjust good.jpg');
-    await waitFor(() => expect((button('Save crop', dialog) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((button('Save', dialog) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(within(dialog).getByRole('application'), { key: 'ArrowRight' });
     fireEvent.input(within(dialog).getByLabelText(/^Tilt/), { target: { value: '10' } });
-    fireEvent.click(button('Save crop', dialog));
+    fireEvent.click(button('Save', dialog));
     await waitFor(() => expect(session.get().items[0]!.byHand).toBe(true));
     const after = session.get().items[0]!.crop!;
     // Photo pushed right, so the frame sits further left on it.
@@ -145,12 +145,56 @@ describe('staff screens', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
+  test('change the brightness of one photo, without touching its crop or warning', async () => {
+    const { session } = open('good.jpg', 'blink.jpg');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Adjust' })).toHaveLength(2));
+    const find = () => session.get().items.find((i) => i.name === 'blink.jpg')!;
+    const card = () => screen.getByRole('listitem', { name: 'blink.jpg' });
+    const before = find();
+    expect(before.flags.length).toBeGreaterThan(0);
+    const edit = async () => {
+      fireEvent.click(button('Adjust', card()));
+      const dialog = screen.getByLabelText('Adjust blink.jpg');
+      await waitFor(() => expect((button('Save', dialog) as HTMLButtonElement).disabled).toBe(false));
+      return { dialog, slider: within(dialog).getByLabelText(/^Brightness, this photo/) as HTMLInputElement };
+    };
+    let { dialog, slider } = await edit();
+    expect(within(dialog).queryByText('Reset brightness')).toBeNull();
+    fireEvent.input(slider, { target: { value: '25' } });
+    fireEvent.click(button('Cancel', dialog));
+    expect(find().brightness).toBe(0);
+
+    ({ dialog, slider } = await edit());
+    expect(slider.value).toBe('0');
+    fireEvent.input(slider, { target: { value: '25' } });
+    fireEvent.click(button('Save', dialog));
+    await waitFor(() => expect(within(card()).getByText('Brightness +25')).toBeTruthy());
+    expect(find()).toMatchObject({ brightness: 0.25, crop: before.crop, byHand: false, approved: false, flags: before.flags });
+    expect(session.get().items.find((i) => i.name === 'good.jpg')!.brightness).toBe(0);
+
+    // The frame still follows the settings, and a hand-placed frame keeps the brightness.
+    session.update({ headSize: 0.5 });
+    await waitFor(() => expect(find().crop).not.toEqual(before.crop));
+    ({ dialog, slider } = await edit());
+    expect(slider.value).toBe('25');
+    fireEvent.keyDown(within(dialog).getByRole('application'), { key: 'ArrowRight' });
+    fireEvent.click(button('Save', dialog));
+    await waitFor(() => expect(find()).toMatchObject({ brightness: 0.25, byHand: true }));
+
+    ({ dialog } = await edit());
+    fireEvent.click(button('Reset brightness', dialog));
+    await waitFor(() => expect((within(dialog).getByLabelText(/^Brightness, this photo/) as HTMLInputElement).value).toBe('0'));
+    fireEvent.click(button('Save', dialog));
+    await waitFor(() => expect(within(card()).queryByText(/^Brightness/)).toBeNull());
+    expect(find()).toMatchObject({ brightness: 0, byHand: true });
+  });
+
   test('place a frame by hand where no face was found', async () => {
     const { session } = open('board.jpg');
     await waitFor(() => button('Place frame'));
     fireEvent.click(button('Place frame'));
-    await waitFor(() => expect((button('Save crop') as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(button('Save crop'));
+    await waitFor(() => expect((button('Save') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Save'));
     await waitFor(() => expect(session.get().items[0]!.jpeg).not.toBeNull());
     expect(button(/^Ready/).textContent).toBe('Ready 1');
   });

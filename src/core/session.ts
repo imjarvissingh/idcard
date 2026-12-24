@@ -6,7 +6,7 @@ import { findFlags, FLAG_TEXT } from './flags';
 import { autoCrop } from './framing';
 import { evenColours, evenGains, type Rgb } from './pixels';
 import { DEFAULT_FILL, type Preview, type Processor } from './processor';
-import { cleanSettings } from './settings';
+import { cleanSettings, LIMITS } from './settings';
 import { sheetGrid } from './sheet';
 import type { Analysis, CardSettings, Crop, FlagCode } from './types';
 
@@ -27,6 +27,8 @@ export interface Item {
   gain: number;
   /** Colour step for a photo shot in warmer light than its class. */
   balance?: Rgb;
+  /** Lighter or darker for this photo alone, on top of the brightness for all photos. */
+  brightness: number;
   flags: FlagCode[];
   /** Staff looked at the warnings and said the photo is fine. */
   approved: boolean;
@@ -55,6 +57,12 @@ export interface Snapshot {
   /** Files that weren't photos in the last batch added. */
   skipped: string[];
   downloaded: boolean;
+}
+
+/** Changes to one photo. `crop: null` goes back to the automatic frame. */
+export interface Adjustment {
+  crop?: Crop | null;
+  brightness?: number;
 }
 
 export interface SessionOptions {
@@ -126,7 +134,7 @@ export class Session {
       if (!folder) this.looseCount++;
       added.push({
         id: this.nextId++, file, name: file.name, folder, state: 'waiting', analysis: null, crop: null, byHand: false,
-        gain: 1, flags: [], approved: false, leftOut: false, jpeg: null, url: null,
+        gain: 1, brightness: 0, flags: [], approved: false, leftOut: false, jpeg: null, url: null,
       });
     }
     added.sort((a, b) => byName(a.folder, b.folder) || byName(a.name, b.name));
@@ -152,10 +160,18 @@ export class Session {
 
   /** Saves a frame placed by hand. Null goes back to the automatic one. */
   setCrop(id: number, crop: Crop | null) {
+    this.adjust(id, { crop });
+  }
+
+  /** Saves what staff changed for one photo. Anything left out stays as it was, so brightness alone never moves a frame or clears a warning. */
+  adjust(id: number, { crop, brightness }: Adjustment) {
     this.edit(id, (i) => {
       if (!i.analysis || i.state !== 'done') return i;
+      const { min, max } = LIMITS.brightness;
+      const light = { ...i, brightness: Math.min(max, Math.max(min, brightness ?? i.brightness)) };
+      if (crop === undefined) return light;
       const next = crop ?? autoCrop(i.analysis, this.settings);
-      return { ...i, crop: next, byHand: !!crop, approved: !!crop, flags: findFlags(i.analysis, next, this.settings) };
+      return { ...light, crop: next, byHand: !!crop, approved: !!crop, flags: findFlags(i.analysis, next, this.settings) };
     });
     this.pump();
   }
@@ -177,7 +193,7 @@ export class Session {
       this.failedKeys.delete(id);
       return {
         ...i, original: i.original ?? i.name, name: file.name, file,
-        state: 'waiting', analysis: null, crop: null, byHand: false, gain: 1, balance: undefined,
+        state: 'waiting', analysis: null, crop: null, byHand: false, gain: 1, balance: undefined, brightness: 0,
         flags: [], approved: false, jpeg: null, url: null,
       };
     });
@@ -319,7 +335,7 @@ export class Session {
     const known = this.keys.get(i);
     if (known?.settings === settings) return known.key;
     const { widthMm, heightMm, dpi, border, brightness } = settings;
-    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border, brightness]);
+    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border, brightness + i.brightness]);
     this.keys.set(i, { settings, key });
     return key;
   }
@@ -370,7 +386,7 @@ export class Session {
           const fill = item.analysis?.backdrop?.colour ?? DEFAULT_FILL;
           const key = this.keyFor(item);
           try {
-            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.balance });
+            const jpeg = await this.processor.render(item.file, { crop: item.crop, settings, gain: item.gain, fill, balance: item.balance, brightness: item.brightness });
             if (!current()) return;
             this.setDrawn(item.id, jpeg, item, settings);
           } catch (error) {

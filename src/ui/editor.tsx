@@ -1,15 +1,18 @@
 import { Credit } from './credit';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { centredCrop, cropHeight } from '../core/framing';
-import type { Item } from '../core/session';
+import { applyCurves, photoCurves } from '../core/pixels';
+import type { Adjustment, Item } from '../core/session';
+import { LIMITS } from '../core/settings';
 import type { Preview } from '../core/processor';
 import type { CardSettings, Crop } from '../core/types';
+import { signed } from './settings-panel';
 
 interface Props {
   item: Item;
   settings: CardSettings;
   load(): Promise<Preview>;
-  onSave(crop: Crop | null): void;
+  onSave(change: Adjustment): void;
   onClose(): void;
 }
 
@@ -22,6 +25,8 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
   const photo = item.analysis!;
   const start = item.crop ?? centredCrop(photo, settings);
   const [crop, setCrop] = useState<Crop>(start);
+  /** For this photo alone, in the same steps as the slider for all photos. */
+  const [light, setLight] = useState(Math.round(item.brightness * 100));
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -56,10 +61,27 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
     };
   }, []);
 
+  // The photo in the light its card will have, so brightness can be judged here. Redone only when the light changes, not on every move.
+  const total = settings.brightness + light / 100;
+  const lit = useMemo(() => {
+    if (!preview || (item.gain === 1 && !item.balance && !total)) return preview?.image;
+    const { image } = preview;
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return image;
+    c.width = image.width;
+    c.height = image.height;
+    ctx.drawImage(image, 0, 0);
+    const data = ctx.getImageData(0, 0, c.width, c.height);
+    applyCurves(data.data as Uint8ClampedArray, photoCurves(item.gain, item.balance, total));
+    ctx.putImageData(data, 0, 0);
+    return c;
+  }, [preview, item.gain, item.balance, total]);
+
   useEffect(() => {
     const c = canvas.current;
     const ctx = c?.getContext('2d');
-    if (!c || !ctx || !preview) return;
+    if (!c || !ctx || !lit) return;
     const sharp = Math.min(2, window.devicePixelRatio || 1);
     c.width = VIEW.width * sharp;
     c.height = VIEW.height * sharp;
@@ -70,9 +92,9 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
     ctx.rotate(-crop.angle);
     ctx.scale(zoom, zoom);
     ctx.translate(-crop.cx, -crop.cy);
-    ctx.drawImage(preview.image, 0, 0, photo.width, photo.height);
+    ctx.drawImage(lit, 0, 0, photo.width, photo.height);
     ctx.restore();
-  }, [preview, crop, zoom]);
+  }, [lit, crop, zoom]);
 
   /** Moves the photo under the frame by a distance on screen. */
   const move = (dx: number, dy: number) =>
@@ -91,6 +113,13 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
       e.preventDefault();
       move(by[0]!, by[1]!);
     }
+  };
+
+  const save = () => {
+    const brightness = light / 100;
+    // Only the light was changed: the automatic frame goes on following the settings, and its warnings stay.
+    const lightOnly = item.crop && crop === start && brightness !== item.brightness;
+    onSave(lightOnly ? { brightness } : { crop, brightness });
   };
 
   const left = (VIEW.width - frameW) / 2;
@@ -144,12 +173,20 @@ export function Editor({ item, settings, load, onSave, onClose }: Props) {
             onInput={(e) => { const angle = -e.currentTarget.valueAsNumber * DEG; setCrop((c) => ({ ...c, angle })); }}
           />
         </label>
+        <label class="field">
+          <span>Brightness, this photo <b class="value">{signed(light)}</b></span>
+          <input
+            type="range" min={LIMITS.brightness.min * 100} max={LIMITS.brightness.max * 100} step={5} value={light}
+            aria-valuetext={signed(light)} onInput={(e) => setLight(e.currentTarget.valueAsNumber)}
+          />
+        </label>
       </div>
       <footer>
-        {photo.face && <button class="quiet" onClick={() => onSave(null)}>Use the automatic crop</button>}
+        {photo.face && <button class="quiet" onClick={() => onSave({ crop: null, brightness: light / 100 })}>Use the automatic crop</button>}
+        {light !== 0 && <button class="quiet" onClick={() => setLight(0)}>Reset brightness</button>}
         <span class="push" />
         <button onClick={onClose}>Cancel</button>
-        <button class="main" disabled={!preview} onClick={() => onSave(crop)}>Save crop</button>
+        <button class="main" disabled={!preview} onClick={save}>Save</button>
       </footer>
       <Credit />
     </dialog>

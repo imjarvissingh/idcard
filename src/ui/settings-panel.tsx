@@ -88,7 +88,7 @@ function NumberField(p: { label: string; value: number; limits: { min: number; m
   );
 }
 
-const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
 
 function Share(p: {
   label: string; value: number; limits: { min: number; max: number }; step?: number;

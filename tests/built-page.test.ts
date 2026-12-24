@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -29,9 +29,32 @@ test.skipIf(!existsSync(page))('the finished app saves a ZIP with the right name
   class FakeCanvas {
     constructor(w: number, h: number) {
       const c = createCanvas(w, h);
-      return Object.assign(c, { convertToBlob: async () => new Blob([new Uint8Array(await c.encode('jpeg', 92))]) }) as never;
+      return Object.assign(c, {
+        convertToBlob: async () => new Blob([new Uint8Array(await c.encode('jpeg', 92))]),
+        transferToImageBitmap: () => Object.assign(c, { close() {} }),
+      }) as never;
     }
   }
+  // Canvases on the page, so what the Adjust screen shows can be measured.
+  const drawn = new WeakMap<object, Canvas>();
+  const behind = (el: HTMLCanvasElement): Canvas => {
+    const c = drawn.get(el);
+    if (c && c.width === el.width && c.height === el.height) return c;
+    const made = createCanvas(el.width, el.height);
+    drawn.set(el, made);
+    return made;
+  };
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+    return new Proxy({}, {
+      get: (_, key) => {
+        const ctx = behind(this).getContext('2d') as unknown as Record<PropertyKey, unknown>;
+        const value = ctx[key];
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => value.apply(ctx, args.map((a) => (a instanceof HTMLCanvasElement ? behind(a) : a)));
+      },
+      set: (_, key, value) => Reflect.set(behind(this).getContext('2d'), key, value),
+    });
+  } as never;
   class FakeWorker extends EventTarget {
     onmessage?: (e: { data: unknown }) => void;
     private scope: Promise<Record<string, unknown>>;
@@ -138,4 +161,47 @@ test.skipIf(!existsSync(page))('the finished app saves a ZIP with the right name
   }
   const lighter = await loadImage(readFileSync(join(again, 'A4 sheets/7-A_A4_sheet_1.jpg')));
   expect(light(lighter)).toBeGreaterThan(light(sheet));
+
+  // Then one photo darker again, in the Adjust screen.
+  const now = await loadImage(readFileSync(join(again, '7-A/02 =Dev.bmp')));
+  const card = screen.getByRole('listitem', { name: 'IMG_10.jpg' });
+  const image = () => (within(card).getByAltText(/^Cropped photo/) as HTMLImageElement).src;
+  const was = image();
+  fireEvent.click(button('Adjust', card));
+  const dialog = await screen.findByLabelText('Adjust IMG_10.jpg');
+  await waitFor(() => expect(button('Save', dialog).disabled).toBe(false), { timeout: 20_000 });
+  // The middle half of the frame, on the Adjust screen and on a card. Nearer the edge this photo has run out.
+  const middle = (c: Canvas, [x, y, w, h]: number[]) => {
+    const [mw, mh] = [Math.round(w! / 2), Math.round(h! / 2)];
+    const d = c.getContext('2d').getImageData(Math.round(x! + w! / 4), Math.round(y! + h! / 4), mw, mh).data;
+    return d.reduce((t, v) => t + v, 0) / (mw * mh);
+  };
+  const framed = () => middle(behind(dialog.querySelector('canvas')!), ['x', 'y', 'width', 'height'].map((k) => Number(dialog.querySelector('.edge')!.getAttribute(k))));
+  const carded = (image: Awaited<ReturnType<typeof loadImage>>) => {
+    const c = createCanvas(413, 531);
+    c.getContext('2d').drawImage(image, 0, 0);
+    return middle(c, [0, 0, 413, 531]);
+  };
+  await waitFor(() => expect(Math.abs(framed() - carded(now))).toBeLessThan(6));
+  fireEvent.input(within(dialog).getByLabelText(/^Brightness, this photo/), { target: { value: '-40' } });
+  await waitFor(() => expect(framed()).toBeLessThan(carded(now) - 20));
+  const shownDark = framed();
+  fireEvent.click(button('Save', dialog));
+  await waitFor(() => {
+    expect(image()).not.toBe(was);
+    expect(button(/^Download 2/).disabled).toBe(false);
+  }, { timeout: 20_000 });
+  saved = undefined;
+  fireEvent.click(button(/^Download 2/));
+  fireEvent.click(await screen.findByRole('button', { name: /^Download all/ }));
+  await waitFor(() => expect(saved).toBeTruthy(), { timeout: 20_000 });
+  const one = join(dir, 'one');
+  writeFileSync(join(dir, 'one.zip'), new Uint8Array(await saved!.blob.arrayBuffer()));
+  execFileSync('unzip', ['-q', join(dir, 'one.zip'), '-d', one]);
+  expect(readFileSync(join(one, '7-A/01 मीरा राव.bmp')).equals(readFileSync(join(again, '7-A/01 मीरा राव.bmp')))).toBe(true);
+  const dark = carded(await loadImage(readFileSync(join(one, '7-A/02 =Dev.bmp'))));
+  expect(dark).toBeLessThan(carded(now) - 20);
+  // What the Adjust screen showed is what the card got.
+  expect(Math.abs(dark - shownDark)).toBeLessThan(6);
+  expect(light(await loadImage(readFileSync(join(one, 'A4 sheets/7-A_A4_sheet_1.jpg'))))).toBeLessThan(light(lighter));
 }, 90_000);

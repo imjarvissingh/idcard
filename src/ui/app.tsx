@@ -205,7 +205,7 @@ export function App({ session, save }: AppProps) {
         <Editor
           key={edited.id} item={edited} settings={settings} load={() => session.preview(edited.id)}
           onClose={() => setEditing(null)}
-          onSave={(crop) => { session.setCrop(edited.id, crop); setEditing(null); }}
+          onSave={(change) => { session.adjust(edited.id, change); setEditing(null); }}
         />
       )}
     </div>

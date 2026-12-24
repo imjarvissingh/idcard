@@ -15,7 +15,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 
 - Takes JPG, PNG, WebP and iPhone HEIC, as loose photos or whole class folders
 - Crops to 35 x 45 mm at 300 DPI (413 x 531 px). Size, head size and eye line can be changed
-- Makes every photo lighter or darker with one **Brightness** slider, from −50 to +50
+- Makes every photo lighter or darker with one **Brightness** slider, from −50 to +50. **Adjust** has the same slider for a single photo, on top of that one
 - Finds the top of the hair against a plain wall and leaves room for it, with the eyes still on the line
 - Straightens tilted heads, and evens out brightness and colour across a class by comparing the wall, never the face
 - Marks photos to check or retake: no face, several faces, face or hair cut off, too far away, blurry,

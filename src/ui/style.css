@@ -200,7 +200,7 @@ progress { flex: 1; height: 10px; accent-color: var(--green); }
 .stage-note { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
 .stage .shade { fill: rgb(10 25 18 / 0.55); }
 .stage .edge { fill: none; stroke: #fff; stroke-width: 1.5; }
-.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
 .editor footer { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .push { flex: 1; }
 

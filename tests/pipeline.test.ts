@@ -147,6 +147,38 @@ test('brightness changes the pictures on the cards, never the frame, the names o
   expect(await bytes(await latest(s))).toEqual(first);
 }, 30_000);
 
+test('brightness for one photo adds to the brightness for all, and leaves the other photos alone', async () => {
+  const s = open();
+  s.add([fixture('portrait-1.jpg', '5-D'), fixture('portrait-2.jpg', '5-D'), fixture('portrait-3.jpg', '5-D')]);
+  const bytes = async () => Promise.all((await latest(s)).map(async (i) => Buffer.from(await i.jpeg!.arrayBuffer()).toString('base64')));
+  const rest = (i: Item) => [i.name, i.crop, i.flags, i.gain, i.balance, i.byHand, i.approved];
+  const before = (await latest(s)).map(rest);
+  const id = s.get().items[1]!.id;
+  const plain = await bytes();
+  s.update({ brightness: 0.2 });
+  const all = await bytes();
+  s.update({ brightness: 0 });
+  await latest(s);
+  s.adjust(id, { brightness: 0.2 });
+  expect(await bytes()).toEqual([plain[0], all[1], plain[2]]);
+  expect(s.get().items.map(rest)).toEqual(before);
+  // Both sliders add up.
+  s.update({ brightness: 0.2 });
+  s.adjust(id, { brightness: -0.2 });
+  expect(await bytes()).toEqual([all[0], plain[1], all[2]]);
+  // Never past the ends of the slider.
+  s.adjust(id, { brightness: 9 });
+  expect((await latest(s))[1]!.brightness).toBe(0.5);
+  s.update({ brightness: 0 });
+  s.adjust(id, { brightness: 0 });
+  expect(await bytes()).toEqual(plain);
+  // A retake is a new photo in new light.
+  s.adjust(id, { brightness: 0.3 });
+  s.replace(id, fixture('portrait-2.jpg').file);
+  expect((await latest(s)).find((i) => i.id === id)!.brightness).toBe(0);
+  expect(await bytes()).toEqual(plain);
+}, 30_000);
+
 test('BMP cards are the same pictures as the JPEGs, at 24 bits and true print size', async () => {
   const s = open();
   s.add([fixture('portrait-1.jpg', '5-D', 'IMG_1.JPG'), fixture('iphone.heic', '5-D')]);

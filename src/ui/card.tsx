@@ -3,6 +3,7 @@ import { memo } from 'preact/compat';
 import { FLAG_TEXT } from '../core/flags';
 import { groupOf, type Item, type Session } from '../core/session';
 import type { CardSettings } from '../core/types';
+import { signed } from './settings-panel';
 
 interface Props {
   item: Item;
@@ -32,6 +33,7 @@ export const Card = memo(function Card({ item, session, settings, onAdjust }: Pr
           {item.flags.map((f) => <li key={f} title={FLAG_TEXT[f].help}>{FLAG_TEXT[f].label}</li>)}
         </ul>
       )}
+      {item.brightness !== 0 && <small>Brightness {signed(Math.round(item.brightness * 100))}</small>}
       {item.original && <small>Retake for {item.original}</small>}
       {error && <p role="alert">{error}</p>}
       <div class="actions">

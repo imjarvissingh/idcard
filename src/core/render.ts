@@ -13,6 +13,8 @@ export interface RenderOptions {
   gain: number;
   /** Colour step for red, green and blue. Left out when the light was not warmer than the class. */
   balance?: Rgb;
+  /** Lighter or darker for this photo alone, on top of the brightness in the settings. */
+  brightness?: number;
   /** Colour used where the photo has run out. */
   fill: [number, number, number];
 }
@@ -102,7 +104,7 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
     ctx.restore();
   }
 
-  const { brightness } = o.settings;
+  const brightness = o.settings.brightness + (o.brightness ?? 0);
   if (o.gain !== 1 || o.balance || brightness) {
     const data = ctx.getImageData(0, 0, width, height);
     applyCurves(data.data as Uint8ClampedArray, photoCurves(o.gain, o.balance, brightness));
