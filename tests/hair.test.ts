@@ -115,3 +115,8 @@ test('narrow lids with two hidden pupils merit review even with possible glare',
   expect(flags(analysis({}, { ...narrow, darkerIris: 0.5, eyeOpening: 0.3 }))).toEqual(['glare']);
   expect(flags(analysis({}, { eyeOpening: 0.16, blink: 0.39, irisLight: 0.03 }))).toEqual([]);
 });
+
+test('a head turn and shut eyes can both require a check', () => {
+  expect(flags(analysis({}, { turned: 0.32 }))).toEqual([]);
+  expect(flags(analysis({}, { turned: 0.34, eyeOpening: 0.06 }))).toEqual(['eyes-closed', 'turned']);
+});

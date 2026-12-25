@@ -1,7 +1,7 @@
 import { captureTime } from './capture';
 import { proposedName, type Roster, type Student } from './roster';
 import { makeZip } from 'client-zip';
-import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
+import { isJunk, isPhoto, outputNames, reportName, toCsv, type Picked } from './files';
 import { findFlags, FLAG_TEXT } from './flags';
 import { autoCrop, reshapeCrop } from './framing';
 import { evenColours, evenGains, type Rgb } from './pixels';
@@ -272,7 +272,7 @@ export class Session {
     const settings = this.settings;
     const cards = settings.fileType === 'bmp' || settings.pixels ? this.converted(take, settings) : take.map((i) => i.jpeg!);
     // Print sheets are for cutting out at a size in mm.
-    const pages = settings.sheets && !settings.pixels ? this.sheets(captions, settings) : [];
+    const pages = settings.sheets && !settings.pixels ? this.sheets(captions, settings, paths) : [];
     async function* entries() {
       let n = 0;
       // BMPs shrink by about 40% in the ZIP. JPEGs are already as small as they get.
@@ -282,7 +282,7 @@ export class Session {
       }
       yield* pages;
       if (items.some(i => i.student)) yield {
-        name: 'Student files.csv',
+        name: reportName('Student files.csv', names),
         input: toCsv([
           ['File', 'Class', 'Roll number', 'Admission number', 'Name', 'Original photo', 'Source photo'],
           ...take.map((i, n) => [names[n]!, i.folder, i.student?.roll ?? '', i.student?.admission ?? '',
@@ -294,7 +294,7 @@ export class Session {
       if (listed.length) {
         const included = new Set(take);
         yield {
-          name: 'Photos to check.csv',
+          name: reportName('Photos to check.csv', names),
           input: toCsv([
             ['Folder', 'Photo', 'Reason', 'In this ZIP'],
             ...listed.map((i) => [i.folder, i.name, reasonFor(i), included.has(i) ? 'Yes' : 'No']),
@@ -303,7 +303,10 @@ export class Session {
       }
     }
     const blob = await collect(makeZip(entries()));
-    if (this.items === items && this.settings === settings) this.downloaded = true;
+    if (this.items === items && this.settings === settings) {
+      // A ready-only ZIP can leave manually adjusted crops behind.
+      this.downloaded = take.length === candidates.length;
+    }
     this.changed();
     return { blob, count: take.length };
   }
@@ -317,14 +320,16 @@ export class Session {
   }
 
   /** A4 pages of the same photos, a set for each class. */
-  private async *sheets(take: Item[], settings: CardSettings) {
+  private async *sheets(take: Item[], settings: CardSettings, reserved: string[]) {
     const { perPage } = sheetGrid(settings);
     const classes = byFolder(take);
     const jobs = [...classes].flatMap(([folder, list]) => {
       const pages = Math.ceil(list.length / perPage);
       return Array.from({ length: pages }, (_, n) => ({ folder, page: n + 1, pages, list: list.slice(n * perPage, (n + 1) * perPage) }));
     });
-    const names = outputNames(jobs.map((j) => ({ folder: 'A4 sheets', name: `${j.folder.replaceAll('/', '_') || 'Photos'}_A4_sheet_${j.page}.jpg` })));
+    const names = outputNames(jobs.map((j) => ({
+      folder: 'A4 sheets', name: `${j.folder.replaceAll('/', '_') || 'Photos'}_A4_sheet_${j.page}.jpg`,
+    })), 'raw', reserved);
     // Only retain one worker-sized group of encoded pages while the ZIP consumes them.
     const lanes = this.processor.lanes;
     for (let start = 0; start < jobs.length; start += lanes) {

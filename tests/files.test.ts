@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isJunk, isPhoto, outputNames, toCsv } from '../src/core/files';
+import { fromDrop, isJunk, isPhoto, outputNames, toCsv } from '../src/core/files';
 
 const names = (...paths: string[]) =>
   outputNames(paths.map((p) => ({ name: p.split('/').pop()!, folder: p.split('/').slice(0, -1).join('/') })));
@@ -44,4 +44,20 @@ test('photos are told apart from other files', () => {
 
 test('the list opens safely in Excel', () => {
   expect(toCsv([['=1+1', 'a,b', 'say "hi"']])).toBe('\uFEFF\'=1+1,"a,b","say ""hi"""\r\n');
+});
+
+test('a directory cannot hide a card on extraction', () => {
+  expect(names('A.jpg', 'a.JPG/x.jpg')).toEqual(['A (2).jpg', 'a.JPG/x.jpg']);
+});
+
+test('mixed drops keep files without entries and reject inaccessible items', async () => {
+  const a = new File([], 'a.jpg'), b = new File([], 'b.jpg');
+  const drop = (fallback: File | null) => ({
+    items: [
+      { kind: 'file', webkitGetAsEntry: () => ({ isFile: true, file: (ok: (f: File) => void) => ok(a) }) },
+      { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => fallback },
+    ],
+  }) as unknown as DataTransfer;
+  expect((await fromDrop(drop(b))).map(i => i.file.name)).toEqual(['a.jpg', 'b.jpg']);
+  await expect(fromDrop(drop(null))).rejects.toThrow();
 });

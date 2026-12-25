@@ -32,20 +32,39 @@ const JPEG = /\.jpe?g$/i;
 
 const BMP = /\.bmp$/i;
 
+// A directory and a file cannot share a path on extraction.
+function reserveFolders(used: Set<string>, parts: string[]) {
+  let prefix = '';
+  for (const part of parts) {
+    prefix += part.toLowerCase();
+    used.add(prefix);
+    prefix += '/';
+  }
+}
+
+export function reportName(name: string, paths: string[]) {
+  const folders = new Set(paths.map(path => path.split('/')[0]!.toLowerCase()));
+  let result = name;
+  for (let n = 2; folders.has(result.toLowerCase()); n++) result = name.replace(/\.csv$/, ` (${n}).csv`);
+  return result;
+}
+
 /**
  * Names for the ZIP: the original name and folder. Crops are JPEGs, so a JPEG keeps its own ending (.JPG, .jpeg)
  * and other kinds, such as HEIC and PNG, get .jpg. When cards are saved as BMP, every name ends in .bmp instead.
  * Two photos that would land on the same name get " (2)", " (3)" and so on, but never a name another photo already has.
  */
-export function outputNames(items: { name: string; folder: string }[], fileType: FileType = 'raw'): string[] {
+export function outputNames(items: { name: string; folder: string }[], fileType: FileType = 'raw', reserved: string[] = []): string[] {
   const own = fileType === 'bmp' ? BMP : JPEG;
+  const used = new Set(reserved.map(path => path.toLowerCase()));
+  for (const path of reserved) reserveFolders(used, path.split('/').slice(0, -1));
   const wanted = items.map(({ name, folder }) => {
     const dir = folder.split('/').filter(Boolean).map(cleanPart);
+    reserveFolders(used, dir);
     const ending = own.exec(name)?.[0] ?? (fileType === 'bmp' ? '.bmp' : '.jpg');
     const base = cleanPart(name.replace(/\.[^.]+$/, ''));
     return (n: number) => [...dir, `${base}${n > 1 ? ` (${n})` : ''}${ending}`].join('/');
   });
-  const used = new Set<string>();
   const result: string[] = Array(items.length);
   const claim = (i: number, n: number) => {
     const path = wanted[i]!(n);
@@ -92,12 +111,16 @@ async function walk(entry: FileSystemEntry, folder: string): Promise<Picked[]> {
 
 export async function fromDrop(data: DataTransfer): Promise<Picked[]> {
   // Entries must be taken before the first wait: the browser empties the drop afterwards.
-  const entries = [...data.items].map((i) => i.webkitGetAsEntry?.() ?? null);
-  const files = [...data.files];
-  if (entries.some(Boolean)) {
-    return (await Promise.all(entries.filter((e): e is FileSystemEntry => !!e).map((e) => walk(e, '')))).flat();
-  }
-  return files.map((file) => ({ file, folder: '' }));
+  const items = [...data.items].filter(item => item.kind === 'file');
+  if (!items.length) return fromInput(data.files);
+  const groups = items.map(async item => {
+    const entry = item.webkitGetAsEntry?.();
+    if (entry) return walk(entry, '');
+    const file = item.getAsFile();
+    if (!file) throw Error('Unreadable drop');
+    return [{ file, folder: '' }];
+  });
+  return (await Promise.all(groups)).flat();
 }
 
 export const fromInput = (files: FileList | File[]): Picked[] =>

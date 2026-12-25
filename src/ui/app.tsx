@@ -116,7 +116,7 @@ export function App({ session, save }: AppProps) {
       <SettingsPanel settings={settings} onChange={(s) => session.update(s)} />
 
       <main>
-        <DropArea small={items.length > 0} onPick={add} />
+        <DropArea small={items.length > 0} onPick={add} onError={setProblem} />
         {looseRooms && (
           <fieldset class="rooms">
             <legend>Loose photos</legend>
@@ -272,7 +272,7 @@ function TimeLeft({ remaining }: { remaining: number }) {
   return <> · About {seconds >= 60 ? Math.ceil(seconds / 60) + ' min' : Math.max(1, seconds) + ' sec'} left</>;
 }
 
-function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void }) {
+function DropArea({ small, onPick, onError }: { small: boolean; onError(message: string): void; onPick(p: Picked[]): void }) {
   const [over, setOver] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
@@ -295,7 +295,16 @@ function DropArea({ small, onPick }: { small: boolean; onPick(p: Picked[]): void
       class={`drop${small ? ' small' : ''}${over ? ' over' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
-      onDrop={async (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer) onPick(await fromDrop(e.dataTransfer)); }}
+      onDrop={async (e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!e.dataTransfer) return;
+        try {
+          onPick(await fromDrop(e.dataTransfer));
+        } catch {
+          onError('Couldn’t read the drop. Nothing from it was added. Try Choose photos or Choose folder.');
+        }
+      }}
     >
       <p><strong>{small ? 'Add more photos' : 'Drop student photos or class folders here'}</strong>{!small && <span>JPG, PNG and iPhone HEIC. Class folders stay as they are.</span>}</p>
       <button class={small ? '' : 'main'} onClick={() => files.current!.click()}>Choose photos</button>

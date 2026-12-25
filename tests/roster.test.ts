@@ -247,3 +247,33 @@ test('class colour matching still works after a retake and a left-out photo', as
   expect(drawn.at(-1)).toEqual(balance(1));
   session.clear();
 });
+
+test('a partial ZIP keeps the refresh warning until all crops are exported', async () => {
+  const { session } = setup();
+  session.add([pick('good.jpg'), pick('repeat.jpg')]);
+  expect((await session.zip('ready')).count).toBe(1);
+  expect(session.get().downloaded).toBe(false);
+  expect((await session.zip('all')).count).toBe(2);
+  expect(session.get().downloaded).toBe(true);
+});
+
+test('a sheet cannot overwrite a student JPEG on extraction', async () => {
+  const { session } = setup();
+  session.add([pick('good.jpg', ''), pick('Photos_A4_sheet_1.jpg', 'A4 sheets')]);
+  const { blob } = await session.zip('all');
+  const contents = await blob.text();
+  expect(contents).toContain('A4 sheets/Photos_A4_sheet_1.jpg');
+  expect(contents).toContain('A4 sheets/Photos_A4_sheet_1 (2).jpg');
+});
+
+test('nested class directories cannot collide with sheets or reports', async () => {
+  const { session } = setup();
+  session.add([
+    pick('good.jpg', ''), pick('repeat.jpg', 'photos to check.csv'),
+    pick('good.jpg', 'A4 sheets/Photos_A4_sheet_1.jpg'),
+  ]);
+  const { blob } = await session.zip('all');
+  const contents = await blob.text();
+  expect(contents).toContain('Photos to check (2).csv');
+  expect(contents).toContain('A4 sheets/Photos_A4_sheet_1 (2).jpg');
+});
