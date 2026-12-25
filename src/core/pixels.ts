@@ -201,15 +201,35 @@ export function evenColours(backdrops: (Backdrop | null)[]): (Rgb | undefined)[]
   });
 }
 
-/** Makes a picture a whole number of times smaller by averaging blocks of pixels. */
+/**
+ * Makes a drawn card into a small one, with the Lanczos filter photo editors use: a plain average of each block turns
+ * a 60 pixel face soft. The larger size has to be a whole number of times the smaller one.
+ */
 export function reduce(rgba: Uint8ClampedArray, width: number, height: number, toWidth: number, toHeight: number): Uint8ClampedArray {
   const k = width / toWidth;
   if (!Number.isInteger(k) || k !== height / toHeight) throw new Error(`Can’t reduce ${width} × ${height} to ${toWidth} × ${toHeight}`);
+  const sinc = (x: number) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
+  // Every small pixel sits at the middle of its block, so all of them share one row of weights.
+  const reach = 3 * k;
+  const first = Math.ceil(k / 2 - 0.5 - reach);
+  const weights = Array.from({ length: Math.floor(k / 2 - 0.5 + reach) - first + 1 }, (_, n) => {
+    const x = (first + n - (k / 2 - 0.5)) / k;
+    return Math.abs(x) < 3 ? sinc(x) * sinc(x / 3) : 0;
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  const at = (n: number, size: number) => Math.min(size - 1, Math.max(0, n));
+
+  const rows = new Float32Array(toWidth * height * 3);
+  for (let y = 0; y < height; y++) for (let x = 0; x < toWidth; x++) for (let c = 0; c < 3; c++) {
+    let sum = 0;
+    for (let n = 0; n < weights.length; n++) sum += weights[n]! * rgba[(y * width + at(x * k + first + n, width)) * 4 + c]!;
+    rows[(y * toWidth + x) * 3 + c] = sum / total;
+  }
   const out = new Uint8ClampedArray(toWidth * toHeight * 4).fill(255);
   for (let y = 0; y < toHeight; y++) for (let x = 0; x < toWidth; x++) for (let c = 0; c < 3; c++) {
     let sum = 0;
-    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) sum += rgba[((y * k + j) * width + x * k + i) * 4 + c]!;
-    out[(y * toWidth + x) * 4 + c] = sum / (k * k);
+    for (let n = 0; n < weights.length; n++) sum += weights[n]! * rows[(at(y * k + first + n, height) * toWidth + x) * 3 + c]!;
+    out[(y * toWidth + x) * 4 + c] = sum / total;
   }
   return out;
 }

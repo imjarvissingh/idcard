@@ -1,6 +1,6 @@
 import { cropHeight, toPhoto } from './framing';
 import { applyCurves, linearLight, photoCurves, tint, type Rgb } from './pixels';
-import { drawnAt, outputSize } from './settings';
+import { outputSize } from './settings';
 import type { CanvasFactory, CardSettings, Crop, Photo } from './types';
 
 const JPEG_QUALITY = 0.92;
@@ -110,10 +110,10 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
     applyCurves(data.data as Uint8ClampedArray, photoCurves(o.gain, o.balance, brightness));
     ctx.putImageData(data, 0, 0);
   }
-  if (o.settings.border) {
+  // The border is a line to cut along. A small size in pixels isn't printed, and has no pixels to spare.
+  if (o.settings.border && !o.settings.pixels) {
     ctx.strokeStyle = BORDER_COLOUR;
-    // One pixel wide in the saved file, whatever size the card is drawn at.
-    ctx.lineWidth = o.settings.pixels ? drawnAt(o.settings) : Math.max(1, Math.round(o.settings.dpi / 300));
+    ctx.lineWidth = Math.max(1, Math.round(o.settings.dpi / 300));
     ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, width - ctx.lineWidth, height - ctx.lineWidth);
   }
   return card;

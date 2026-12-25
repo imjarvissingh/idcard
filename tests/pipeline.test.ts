@@ -238,17 +238,16 @@ test('60 × 70 pixels is cut fresh from the raw photo in its own shape, and ever
     const card = await openPhoto(file);
     expect([card.width, card.height]).toEqual([60, 70]);
     expect(String.fromCharCode(file[0]!, file[1]!) === 'BM').toBe(fileType === 'bmp');
-    const c = canvas(60, 70).getContext('2d')!;
-    c.drawImage(card.source, 0, 0);
-    // The grey cutting line is exactly one pixel.
-    const at = (x: number) => c.getImageData(x, 5, 1, 1).data[0]!;
-    if (fileType === 'bmp') expect(Math.abs(at(0) - 200)).toBeLessThan(8);
     if (fileType === 'bmp') expect(file.length).toBe(bmpSize(60, 70));
   }
   const text = Buffer.from(await (await s.zip('all')).blob.arrayBuffer()).toString('latin1');
   for (const name of ['5-D/IMG_1.JPG', '5-D/iphone.jpg']) expect(text).toContain(name);
   expect(text).not.toContain('A4_sheet');
-  s.update({ pixels: null });
+  // No grey cutting line at this size, whatever the setting says.
+  const bordered = await bytes(small);
+  s.update({ border: false });
+  expect(await bytes(await latest(s))).toEqual(bordered);
+  s.update({ border: true, pixels: null });
   const back = await latest(s);
   expect(back[1]!.crop!.width).toBeCloseTo(placed.width, 6);
   s.setCrop(hand.id, null);

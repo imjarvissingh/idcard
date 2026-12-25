@@ -141,7 +141,7 @@ describe('staff screens', () => {
     fireEvent.click(button('Download 1 photo'));
     const ask = await screen.findByRole('alertdialog');
     fireEvent.click(within(ask).getByLabelText('BMP'));
-    await waitFor(() => expect(ask.textContent).toContain('About 1 MB for 1 photo'));
+    await waitFor(() => expect(ask.textContent).toContain('About 659 KB for 1 photo'));
     fireEvent.click(button('Download 1 photo', ask));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     const text = await save.mock.calls[0]![0].text();

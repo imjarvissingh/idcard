@@ -24,7 +24,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Matches a class list to photos in shooting order, with a preview and corrections for absences and repeats
 - Replaces a photo with a retake while keeping its student, class and position
 - Downloads one ZIP with class folders, the exact original file names by default (HEIC and PNG photos get .jpg), and a list of photos to check
-- Asks for the size at download: 35 x 45 mm (413 x 531 px), or **60 x 70 pixels** for software that needs it. The new shape is cropped again from the raw photo, never stretched, with the same head size and eye line. It has no print sheets, and isn't remembered for the next visit
+- Asks for the size at download: 35 x 45 mm (413 x 531 px), or **60 x 70 pixels** for software that needs it. The new shape is cropped again from the raw photo, never stretched, with the same head size and eye line. It is reduced with the Lanczos filter, like in a photo editor. It has no grey border or print sheets, and isn't remembered for the next visit
 - Asks for the file type at download: **Same as raw photos** (JPG photos keep their exact names, PNG and HEIC photos come out as JPG), or **BMP** for ID card software (same names ending in .bmp, 24-bit, about 0.66 MB a photo). Print sheets stay JPG
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 

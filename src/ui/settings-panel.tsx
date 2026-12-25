@@ -53,7 +53,7 @@ export function SettingsPanel({ settings: s, onChange }: Props) {
         on={s.evenBrightness}
         onChange={(evenBrightness) => onChange({ evenBrightness })}
       />
-      <Tick label="Thin grey border" on={s.border} onChange={(border) => onChange({ border })} />
+      {!s.pixels && <Tick label="Thin grey border" on={s.border} onChange={(border) => onChange({ border })} />}
       <Tick
         label="Photos only"
         note={`Skip A4 sheets (${sheetGrid(s).perPage} photos per page). The check CSV is still included when needed.`}

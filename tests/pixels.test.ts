@@ -112,12 +112,24 @@ describe('evening out colour', () => {
   });
 });
 
-test('a small size in pixels averages each block, so a one pixel border stays one pixel', () => {
-  const px = new Uint8ClampedArray(12 * 6 * 4).fill(255);
-  // Left half black, except one white column in the second block.
-  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (x !== 4) px.set([0, 0, 0], (y * 12 + x) * 4);
-  const out = reduce(px, 12, 6, 4, 2);
-  expect([0, 1, 2, 3].map((x) => out[x * 4])).toEqual([0, 85, 255, 255]);
-  expect(out.length).toBe(4 * 2 * 4);
-  expect(() => reduce(px, 12, 6, 5, 2)).toThrow();
+test('a small size in pixels keeps flat colours, sharp edges and mirror symmetry', () => {
+  const flat = reduce(new Uint8ClampedArray(60 * 30 * 4).fill(140), 60, 30, 10, 5);
+  expect(flat.length).toBe(10 * 5 * 4);
+  expect(flat.every((v, n) => v === (n % 4 === 3 ? 255 : 140))).toBe(true);
+  // Dark grey beside light grey, with the edge through the middle of a small pixel.
+  const edge = (dark: (x: number) => boolean) => {
+    const px = new Uint8ClampedArray(60 * 30 * 4).fill(255);
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) px.set(Array(3).fill(dark(x) ? 60 : 200), (y * 60 + x) * 4);
+    const out = reduce(px, 60, 30, 10, 5);
+    return Array.from({ length: 10 }, (_, x) => out[(2 * 10 + x) * 4]!);
+  };
+  const left = edge((x) => x < 27);
+  expect(left[0]).toBe(60);
+  expect(left[9]).toBe(200);
+  expect(left[4]).toBe(130);
+  // Crisper than a plain average: the pixels beside the edge go a little past it.
+  expect(left[3]).toBeLessThan(60);
+  expect(left[5]).toBeGreaterThan(200);
+  expect(edge((x) => x >= 33)).toEqual([...left].reverse());
+  expect(() => reduce(new Uint8ClampedArray(12 * 6 * 4), 12, 6, 5, 2)).toThrow();
 });

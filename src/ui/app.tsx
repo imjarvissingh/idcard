@@ -245,7 +245,7 @@ function Sizes({ settings: s, onChange }: { settings: CardSettings; onChange(siz
 function FileTypes({ settings, count, onChange }: { settings: CardSettings; count: number; onChange(t: FileType): void }) {
   const { width, height } = savedSize(settings);
   const mb = (bmpSize(width, height) * count) / 1e6;
-  const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+  const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : mb >= 1 ? `${Math.round(mb)} MB` : `${Math.ceil(mb * 1000)} KB`;
   return (
     <fieldset class="file-types">
       <legend>File type</legend>
