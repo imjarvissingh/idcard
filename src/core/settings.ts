@@ -61,6 +61,12 @@ export function savedSize(s: Size & Pick<CardSettings, 'dpi'>) {
   return s.pixels ?? outputSize(s);
 }
 
+/**
+ * The DPI written into a saved card. ID card software places a photo at its print size, and photo boxes made for
+ * 60 × 70 pixels expect the 96 DPI of a Windows screen: at 300 the photo fills a third of the box.
+ */
+export const savedDpi = (s: Pick<CardSettings, 'pixels' | 'dpi'>) => (s.pixels ? 96 : s.dpi);
+
 /** Pixels a card is drawn at. The same as the saved file, except for a small size in pixels. */
 export function outputSize(s: Size & Pick<CardSettings, 'dpi'>) {
   if (s.pixels) return { width: s.pixels.width * drawnAt(s), height: s.pixels.height * drawnAt(s) };

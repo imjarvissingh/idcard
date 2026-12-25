@@ -27,6 +27,14 @@ const latest = async (s: Session) => {
 };
 const named = (items: readonly Item[], name: string) => items.find((i) => i.name === name)!;
 
+/** The DPI a saved BMP or JPG asks to be printed at, across and down. */
+function printSize(file: Uint8Array) {
+  const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  if (v.getUint16(0) === 0x424d) return [38, 42].map((at) => Math.round(v.getInt32(at, true) * 0.0254));
+  expect([v.getUint16(2), v.getUint32(6), v.getUint8(13)]).toEqual([0xffe0, 0x4a464946, 1]);
+  return [14, 16].map((at) => v.getUint16(at));
+}
+
 /** Measures a finished card from scratch. */
 async function measure(item: Item) {
   const card = await openPhoto(new Uint8Array(await item.jpeg!.arrayBuffer()));
@@ -239,6 +247,9 @@ test('60 × 70 pixels is cut fresh from the raw photo in its own shape, and ever
     expect([card.width, card.height]).toEqual([60, 70]);
     expect(String.fromCharCode(file[0]!, file[1]!) === 'BM').toBe(fileType === 'bmp');
     if (fileType === 'bmp') expect(file.length).toBe(bmpSize(60, 70));
+    // 96 DPI, so ID card software shows it at the size of its photo box. Other sizes keep theirs.
+    expect(printSize(file)).toEqual([96, 96]);
+    expect(printSize(await local.convert(before[0]!.jpeg!, { ...S, fileType }))).toEqual([300, 300]);
   }
   const text = Buffer.from(await (await s.zip('all')).blob.arrayBuffer()).toString('latin1');
   for (const name of ['5-D/IMG_1.JPG', '5-D/iphone.jpg']) expect(text).toContain(name);

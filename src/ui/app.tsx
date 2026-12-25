@@ -235,7 +235,7 @@ function Sizes({ settings: s, onChange }: { settings: CardSettings; onChange(siz
         </label>
       ))}
       <small>{s.pixels
-        ? `Very small, for software that asks for it. Not for printing${s.sheets ? ', so print sheets are left out' : ''}.`
+        ? `For ID card software with a small photo box${s.sheets ? '. Print sheets are left out' : ''}.`
         : `${width} × ${height} pixels at ${s.dpi} DPI.`}</small>
     </fieldset>
   );

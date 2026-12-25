@@ -3,6 +3,7 @@ import { encodeBmp } from './bmp';
 import { reduce } from './pixels';
 import { autoCrop } from './framing';
 import { renderCard, setJpegDpi, type RenderOptions } from './render';
+import { savedDpi } from './settings';
 import type { SheetText } from './sheet';
 import type { Analysis, CanvasFactory, CardSettings, Photo } from './types';
 
@@ -51,7 +52,7 @@ export async function convertCard(
   const full = ctx.getImageData(0, 0, card.width, card.height).data as Uint8ClampedArray;
   const { width, height } = s.pixels ?? card;
   const rgba = s.pixels ? reduce(full, card.width, card.height, width, height) : full;
-  if (s.fileType === 'bmp') return encodeBmp(rgba, width, height, s.dpi);
+  if (s.fileType === 'bmp') return encodeBmp(rgba, width, height, savedDpi(s));
   const small = canvas(width, height);
   const to = small.getContext('2d')!;
   const data = to.createImageData(width, height);
@@ -59,5 +60,5 @@ export async function convertCard(
   to.putImageData(data, 0, 0);
   // So few pixels show every JPEG mark, and the file is tiny either way.
   const blob = await small.convertToBlob({ type: 'image/jpeg', quality: 0.98 });
-  return setJpegDpi(new Uint8Array(await blob.arrayBuffer()), s.dpi);
+  return setJpegDpi(new Uint8Array(await blob.arrayBuffer()), savedDpi(s));
 }
