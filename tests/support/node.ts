@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Analyser } from '../../src/core/analyser';
 import type { Picked } from '../../src/core/files';
-import { processPhoto, toBmp, type Preview, type Processor } from '../../src/core/processor';
+import { processPhoto, convertCard, type Preview, type Processor } from '../../src/core/processor';
 import { renderCard, type RenderOptions } from '../../src/core/render';
 import { renderSheet, type SheetText } from '../../src/core/sheet';
 import type { CanvasFactory, CardSettings, Photo } from '../../src/core/types';
@@ -88,9 +88,9 @@ export class LocalProcessor implements Processor {
   async render(file: File, options: RenderOptions) {
     return renderCard(await openFile(file), options, canvas);
   }
-  async bmp(jpeg: Blob, dpi: number) {
+  async convert(jpeg: Blob, settings: CardSettings) {
     const card = await openPhoto(new Uint8Array(await jpeg.arrayBuffer()));
-    return toBmp({ image: card.source, width: card.width, height: card.height }, dpi, canvas);
+    return convertCard({ image: card.source, width: card.width, height: card.height }, settings, canvas);
   }
   async sheet(photos: { jpeg: Blob; name: string }[], text: SheetText, settings: CardSettings) {
     const open = photos.map(async (p) => ({ name: p.name, image: (await openPhoto(new Uint8Array(await p.jpeg.arrayBuffer()))).source }));

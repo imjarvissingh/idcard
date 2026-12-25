@@ -28,7 +28,7 @@ const fake: Processor = {
   },
   render: async () => new Uint8Array([4, 5, 6]),
   sheet: async () => new Uint8Array([7]),
-  bmp: async () => new Uint8Array([8]),
+  convert: async () => new Uint8Array([8]),
   preview: async () => ({ image: { close() {} } as ImageBitmap, scale: 1 }),
 };
 const urls = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
@@ -97,6 +97,42 @@ describe('staff screens', () => {
     fireEvent.click(button('Download 2 photos', await screen.findByRole('alertdialog')));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(await save.mock.calls[0]![0].text()).toContain('good.jpg');
+  });
+
+  test('choose 60 × 70 pixels at download, and go back', async () => {
+    const { session, save } = open('good.jpg');
+    await waitFor(() => expect((button('Download 1 photo') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Download 1 photo'));
+    const ask = await screen.findByRole('alertdialog');
+    expect((within(ask).getByLabelText('35 × 45 mm, school ID') as HTMLInputElement).checked).toBe(true);
+    expect(within(ask).queryByLabelText('25 × 35 mm, small')).toBeNull();
+    fireEvent.click(within(ask).getByLabelText('60 × 70 pixels'));
+    await waitFor(() => expect(session.get().settings.pixels).toEqual({ width: 60, height: 70 }));
+    await waitFor(() => expect((button('Download 1 photo', ask) as HTMLButtonElement).disabled).toBe(false));
+    // The panel stays open while the photos are cut again.
+    expect(screen.getByRole('alertdialog')).toBe(ask);
+    expect(screen.getByText('60 × 70 pixels, JPG')).toBeTruthy();
+    expect((screen.getByLabelText('Photo size') as HTMLSelectElement).value).toBe('pixels');
+    fireEvent.click(button('Download 1 photo', ask));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![1]).toMatch(/^id-card-photos-\d{4}-\d\d-\d\d-60x70\.zip$/);
+    expect(await save.mock.calls[0]![0].text()).toContain('good.jpg');
+
+    fireEvent.click(button('Download 1 photo'));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByLabelText('35 × 45 mm, school ID'));
+    await waitFor(() => expect(session.get().settings).toMatchObject({ pixels: null, widthMm: 35, heightMm: 45 }));
+  });
+
+  test('keep a size from card settings as a choice at download', async () => {
+    const { session } = open('good.jpg');
+    session.update({ widthMm: 25, heightMm: 35 });
+    await waitFor(() => expect((button('Download 1 photo') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button('Download 1 photo'));
+    const ask = await screen.findByRole('alertdialog');
+    expect((within(ask).getByLabelText('25 × 35 mm, small') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(ask).getByLabelText('60 × 70 pixels'));
+    await waitFor(() => expect((within(ask).getByLabelText('60 × 70 pixels') as HTMLInputElement).checked).toBe(true));
+    expect(within(ask).getByLabelText('25 × 35 mm, small')).toBeTruthy();
   });
 
   test('download as BMP, and remember it', async () => {

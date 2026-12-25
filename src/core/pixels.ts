@@ -200,3 +200,16 @@ export function evenColours(backdrops: (Backdrop | null)[]): (Rgb | undefined)[]
     return step.map((c) => c * keep) as Rgb;
   });
 }
+
+/** Makes a picture a whole number of times smaller by averaging blocks of pixels. */
+export function reduce(rgba: Uint8ClampedArray, width: number, height: number, toWidth: number, toHeight: number): Uint8ClampedArray {
+  const k = width / toWidth;
+  if (!Number.isInteger(k) || k !== height / toHeight) throw new Error(`Can’t reduce ${width} × ${height} to ${toWidth} × ${toHeight}`);
+  const out = new Uint8ClampedArray(toWidth * toHeight * 4).fill(255);
+  for (let y = 0; y < toHeight; y++) for (let x = 0; x < toWidth; x++) for (let c = 0; c < 3; c++) {
+    let sum = 0;
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) sum += rgba[((y * k + j) * width + x * k + i) * 4 + c]!;
+    out[(y * toWidth + x) * 4 + c] = sum / (k * k);
+  }
+  return out;
+}

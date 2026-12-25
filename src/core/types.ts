@@ -94,6 +94,8 @@ export type FileType = 'raw' | 'bmp';
 export interface CardSettings {
   widthMm: number;
   heightMm: number;
+  /** Saves every card at exactly this many pixels, in this shape, instead of the size in mm. */
+  pixels: { width: number; height: number } | null;
   dpi: number;
   /** Top of hair to chin, as a share of card height. */
   headSize: number;

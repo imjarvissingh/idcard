@@ -1,6 +1,6 @@
 import { usePage } from './pages';
 import { bmpSize } from '../core/bmp';
-import { outputSize } from '../core/settings';
+import { isSize, savedSize, SIZES, type PhotoSize } from '../core/settings';
 import type { CardSettings, FileType } from '../core/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
@@ -91,7 +91,9 @@ export function App({ session, save }: AppProps) {
       const { blob } = await session.zip(which, (n) => { if (n % 20 === 0) setZipped(n); });
       const d = new Date();
       const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-      save(blob, `id-card-photos-${day}.zip`);
+      // The names inside are the same at every size, so the ZIP says which size it holds.
+      const size = settings.pixels ? `-${settings.pixels.width}x${settings.pixels.height}` : '';
+      save(blob, `id-card-photos-${day}${size}.zip`);
     } catch {
       setProblem('The ZIP could not be made. Try again, or download one class at a time.');
     } finally {
@@ -165,21 +167,22 @@ export function App({ session, save }: AppProps) {
               </div>
             )}
 
-            {asking && !unmatched && !pending && (
+            {asking && !unmatched && (canSave > 0 || pending > 0) && (
               <div ref={prompt} tabIndex={-1} class="notice ask" role="alertdialog" aria-label="Download">
                 {counts.check > 0
                   ? <p>{photos(counts.check)} still {counts.check === 1 ? 'has' : 'have'} a warning.{counts['no-crop'] > 0 && ` ${photos(counts['no-crop'])} without a crop can’t be included.`} The ZIP lists them all in “Photos to check”.</p>
                   : counts['no-crop'] > 0 && <p>{photos(counts['no-crop'])} without a crop will be left out. See “Photos to check.csv” in the ZIP for names and reasons.</p>}
+                <Sizes settings={settings} onChange={(size) => session.update(size)} />
                 <FileTypes settings={settings} count={canSave} onChange={(fileType) => session.update({ fileType })} />
                 {counts.check > 0 ? <>
                   <button onClick={() => { setAsking(false); setFilter('check'); }}>Check them first</button>
-                  {counts.ready > 0 && <button onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
-                  <button class="main" onClick={() => void download('all')}>Download all {canSave}</button>
+                  {counts.ready > 0 && <button disabled={pending > 0} onClick={() => void download('ready')}>Download {photos(counts.ready)} without warnings</button>}
+                  <button class="main" disabled={pending > 0} onClick={() => void download('all')}>Download all {canSave}</button>
                 </> : <>
                   {counts['no-crop'] > 0
                     ? <button onClick={() => { setAsking(false); setFilter('no-crop'); }}>Review missing crops</button>
                     : <button onClick={() => setAsking(false)}>Cancel</button>}
-                  <button class="main" onClick={() => void download('ready')}>Download {photos(counts.ready)}</button>
+                  <button class="main" disabled={pending > 0} onClick={() => void download('ready')}>Download {photos(counts.ready)}</button>
                 </>}
               </div>
             )}
@@ -212,9 +215,35 @@ export function App({ session, save }: AppProps) {
   );
 }
 
+/** The size every card is saved at. Another shape is cut again from the raw photo, never stretched. */
+function Sizes({ settings: s, onChange }: { settings: CardSettings; onChange(size: PhotoSize['size']): void }) {
+  const choices = SIZES.filter((z) => z.atDownload);
+  // Another size chosen in card settings is a choice here too.
+  const inMm = { ...s, pixels: null };
+  if (!choices.some((z) => isSize(inMm, z))) {
+    const known = SIZES.find((z) => isSize(inMm, z));
+    choices.push(known ?? { id: 'typed', label: `${s.widthMm} × ${s.heightMm} mm`, size: { widthMm: s.widthMm, heightMm: s.heightMm, pixels: null } });
+  }
+  const { width, height } = savedSize(s);
+  return (
+    <fieldset class="file-types">
+      <legend>Size, width × height</legend>
+      {choices.map((z) => (
+        <label key={z.id}>
+          <input type="radio" name="size" checked={isSize(s, z)} onChange={() => onChange(z.size)} />
+          {z.label}
+        </label>
+      ))}
+      <small>{s.pixels
+        ? `Very small, for software that asks for it. Not for printing${s.sheets ? ', so print sheets are left out' : ''}.`
+        : `${width} × ${height} pixels at ${s.dpi} DPI.`}</small>
+    </fieldset>
+  );
+}
+
 /** The last thing to choose before the ZIP is made. The choice is remembered with the card settings. */
 function FileTypes({ settings, count, onChange }: { settings: CardSettings; count: number; onChange(t: FileType): void }) {
-  const { width, height } = outputSize(settings);
+  const { width, height } = savedSize(settings);
   const mb = (bmpSize(width, height) * count) / 1e6;
   const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
   return (

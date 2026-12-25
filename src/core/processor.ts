@@ -1,7 +1,8 @@
 import type { Analyser } from './analyser';
 import { encodeBmp } from './bmp';
+import { reduce } from './pixels';
 import { autoCrop } from './framing';
-import { renderCard, type RenderOptions } from './render';
+import { renderCard, setJpegDpi, type RenderOptions } from './render';
 import type { SheetText } from './sheet';
 import type { Analysis, CanvasFactory, CardSettings, Photo } from './types';
 
@@ -24,8 +25,8 @@ export interface Processor {
   preview(file: File): Promise<Preview>;
   /** One A4 page of finished crops. */
   sheet(photos: { jpeg: Blob; name: string }[], text: SheetText, settings: CardSettings): Promise<Uint8Array>;
-  /** A finished crop as a BMP, pixel for pixel the same picture. */
-  bmp(jpeg: Blob, dpi: number): Promise<Uint8Array>;
+  /** A finished crop as the file staff asked for: a BMP, a size in pixels, or both. */
+  convert(jpeg: Blob, settings: CardSettings): Promise<Uint8Array>;
   /** How many photos can be worked on at once. */
   readonly lanes: number;
 }
@@ -40,9 +41,23 @@ export async function processPhoto(photo: Photo, settings: CardSettings, analyse
   return { analysis, jpeg };
 }
 
-export function toBmp(card: { image: CanvasImageSource; width: number; height: number }, dpi: number, canvas: CanvasFactory): Uint8Array {
+/** Only a small size in pixels changes the picture. Every pixel is then the plain average of the block it stands for. */
+export async function convertCard(
+  card: { image: CanvasImageSource; width: number; height: number }, s: CardSettings, canvas: CanvasFactory,
+): Promise<Uint8Array> {
   const c = canvas(card.width, card.height);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(card.image, 0, 0);
-  return encodeBmp(ctx.getImageData(0, 0, card.width, card.height).data as Uint8ClampedArray, card.width, card.height, dpi);
+  const full = ctx.getImageData(0, 0, card.width, card.height).data as Uint8ClampedArray;
+  const { width, height } = s.pixels ?? card;
+  const rgba = s.pixels ? reduce(full, card.width, card.height, width, height) : full;
+  if (s.fileType === 'bmp') return encodeBmp(rgba, width, height, s.dpi);
+  const small = canvas(width, height);
+  const to = small.getContext('2d')!;
+  const data = to.createImageData(width, height);
+  data.data.set(rgba);
+  to.putImageData(data, 0, 0);
+  // So few pixels show every JPEG mark, and the file is tiny either way.
+  const blob = await small.convertToBlob({ type: 'image/jpeg', quality: 0.98 });
+  return setJpegDpi(new Uint8Array(await blob.arrayBuffer()), s.dpi);
 }

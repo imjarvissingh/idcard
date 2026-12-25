@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { memo } from 'preact/compat';
 import { FLAG_TEXT } from '../core/flags';
 import { groupOf, type Item, type Session } from '../core/session';
+import { outputSize } from '../core/settings';
 import type { CardSettings } from '../core/types';
 import { signed } from './settings-panel';
 
@@ -16,10 +17,11 @@ export const Card = memo(function Card({ item, session, settings, onAdjust }: Pr
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const group = groupOf(item);
+  const size = outputSize(settings);
   const warn = group === 'check' || group === 'no-crop';
   return (
     <li aria-label={item.name} class={`card ${group}`}>
-      <div class="photo" style={{ aspectRatio: `${settings.widthMm} / ${settings.heightMm}` }}>
+      <div class="photo" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
         {item.url
           ? <img src={item.url} alt={`Cropped photo of ${item.name}`} loading="lazy" decoding="async" />
           : <span>{item.state === 'waiting' ? 'Waiting…' : 'No crop'}</span>}

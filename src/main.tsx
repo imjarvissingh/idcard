@@ -35,8 +35,8 @@ async function start() {
     throw new Error('This browser is too old. Use an up-to-date Chrome, Edge, Firefox or Safari.');
   }
   const pool = await WorkerPool.start(await loadFiles(), () => new PhotoWorker());
-  // Brightness suits one batch. Left over from last time, it would quietly change every photo of the next one.
-  const session = new Session(pool, { settings: { ...dropOldPreset(savedSettings()), brightness: 0 } });
+  // Brightness and a size in pixels suit one batch. Left over from last time, they would quietly change the next one.
+  const session = new Session(pool, { settings: { ...dropOldPreset(savedSettings()), brightness: 0, pixels: null } });
   let last = session.get().settings;
   session.subscribe(() => {
     const { settings } = session.get();

@@ -3,10 +3,10 @@ import { proposedName, type Roster, type Student } from './roster';
 import { makeZip } from 'client-zip';
 import { isJunk, isPhoto, outputNames, toCsv, type Picked } from './files';
 import { findFlags, FLAG_TEXT } from './flags';
-import { autoCrop } from './framing';
+import { autoCrop, reshapeCrop } from './framing';
 import { evenColours, evenGains, type Rgb } from './pixels';
 import { DEFAULT_FILL, type Preview, type Processor } from './processor';
-import { cleanSettings, LIMITS } from './settings';
+import { cleanSettings, LIMITS, outputSize } from './settings';
 import { sheetGrid } from './sheet';
 import type { Analysis, CardSettings, Crop, FlagCode } from './types';
 
@@ -145,12 +145,19 @@ export class Session {
   }
 
   update(settings: Partial<CardSettings>) {
-    this.settings = cleanSettings({ ...this.settings, ...settings });
+    const before = this.settings;
+    this.settings = cleanSettings({ ...before, ...settings });
+    const resized = before.widthMm !== this.settings.widthMm || before.heightMm !== this.settings.heightMm
+      || before.pixels?.width !== this.settings.pixels?.width || before.pixels?.height !== this.settings.pixels?.height;
     this.failedKeys.clear();
     this.items = this.items.map((i) => {
       if (!i.analysis || i.state !== 'done') return i;
-      const crop = i.byHand ? i.crop : autoCrop(i.analysis, this.settings);
-      return { ...i, crop, flags: findFlags(i.analysis, crop, this.settings) };
+      const byHand = i.byHand && i.crop && resized ? reshapeCrop(i.crop, before, this.settings) : i.crop;
+      const crop = i.byHand ? byHand : autoCrop(i.analysis, this.settings);
+      const flags = findFlags(i.analysis, crop, this.settings);
+      // Staff approved the card at the old size. A new problem at this size needs its own look.
+      const approved = i.approved && (!resized || flags.every((f) => i.flags.includes(f)));
+      return { ...i, crop, flags, approved };
     });
     this.evenOut();
     this.downloaded = false;
@@ -263,8 +270,9 @@ export class Session {
     const captions = take.map((i, n) => ({ ...i, name: names[n]!.split('/').pop()! }));
     const items = this.items;
     const settings = this.settings;
-    const cards = settings.fileType === 'bmp' ? this.bmps(take, settings.dpi) : take.map((i) => i.jpeg!);
-    const pages = settings.sheets ? this.sheets(captions, settings) : [];
+    const cards = settings.fileType === 'bmp' || settings.pixels ? this.converted(take, settings) : take.map((i) => i.jpeg!);
+    // Print sheets are for cutting out at a size in mm.
+    const pages = settings.sheets && !settings.pixels ? this.sheets(captions, settings) : [];
     async function* entries() {
       let n = 0;
       // BMPs shrink by about 40% in the ZIP. JPEGs are already as small as they get.
@@ -300,11 +308,11 @@ export class Session {
     return { blob, count: take.length };
   }
 
-  /** The finished crops as BMPs, only a few at a time: 2,000 of them take 1.3 GB. */
-  private async *bmps(take: Item[], dpi: number) {
+  /** The finished crops as the files staff asked for, only a few at a time: 2,000 BMPs take 1.3 GB. */
+  private async *converted(take: Item[], settings: CardSettings) {
     const { lanes } = this.processor;
     for (let start = 0; start < take.length; start += lanes) {
-      yield* await Promise.all(take.slice(start, start + lanes).map((i) => this.processor.bmp(i.jpeg!, dpi)));
+      yield* await Promise.all(take.slice(start, start + lanes).map((i) => this.processor.convert(i.jpeg!, settings)));
     }
   }
 
@@ -334,8 +342,9 @@ export class Session {
   private keyFor(i: Item, settings = this.settings): string {
     const known = this.keys.get(i);
     if (known?.settings === settings) return known.key;
-    const { widthMm, heightMm, dpi, border, brightness } = settings;
-    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, widthMm, heightMm, dpi, border, brightness + i.brightness]);
+    const { border, brightness } = settings;
+    const { width, height } = outputSize(settings);
+    const key = JSON.stringify([i.crop, i.gain, i.balance ?? null, width, height, settings.dpi, border, brightness + i.brightness]);
     this.keys.set(i, { settings, key });
     return key;
   }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { bmpSize } from '../src/core/bmp';
 import type { Picked } from '../src/core/files';
-import { frameFace } from '../src/core/framing';
+import { cropHeight, frameFace } from '../src/core/framing';
 import type { Processor } from '../src/core/processor';
 import { groupOf, Session, type Item } from '../src/core/session';
 import { SCHOOL_PRESET as S } from '../src/core/settings';
@@ -184,7 +184,7 @@ test('BMP cards are the same pictures as the JPEGs, at 24 bits and true print si
   s.add([fixture('portrait-1.jpg', '5-D', 'IMG_1.JPG'), fixture('iphone.heic', '5-D')]);
   const items = await latest(s);
   for (const i of items) {
-    const bmp = await local.bmp(i.jpeg!, 300);
+    const bmp = await local.convert(i.jpeg!, { ...S, fileType: 'bmp' });
     const head = new DataView(bmp.buffer, bmp.byteOffset);
     expect(bmp.length).toBe(bmpSize(413, 531));
     expect([String.fromCharCode(bmp[0]!, bmp[1]!), head.getUint32(2, true), head.getInt32(18, true), head.getInt32(22, true), head.getUint16(28, true), head.getInt32(38, true)])
@@ -208,13 +208,76 @@ test('BMP cards are the same pictures as the JPEGs, at 24 bits and true print si
   expect(text).not.toContain('5-D/IMG_1.JPG');
 }, 30_000);
 
+test('60 × 70 pixels is cut fresh from the raw photo in its own shape, and everything else stays', async () => {
+  const s = open();
+  s.add([fixture('portrait-1.jpg', '5-D', 'IMG_1.JPG'), fixture('portrait-3.jpg', '5-D'), fixture('iphone.heic', '5-D')]);
+  const before = await latest(s);
+  const bytes = async (items: readonly Item[]) => Promise.all(items.map(async (i) => Buffer.from(await i.jpeg!.arrayBuffer()).toString('base64')));
+  const large = await bytes(before);
+  const hand = before[1]!;
+  const placed = { ...hand.crop!, cx: hand.crop!.cx + 9, width: hand.crop!.width * 1.02 };
+  s.setCrop(hand.id, placed);
+  const heights = (await latest(s)).map((i) => cropHeight(i.crop!, S));
+  const wide = { ...S, pixels: { width: 60, height: 70 } };
+  s.update({ pixels: wide.pixels });
+  const small = await latest(s);
+  small.forEach((i, n) => {
+    // The same height of the student, and more wall at the sides.
+    expect(cropHeight(i.crop!, wide)).toBeCloseTo(heights[n]!, 6);
+    expect(i.crop!.width / heights[n]!).toBeCloseTo(6 / 7, 6);
+    expect(i.crop!.width).toBeGreaterThan(n === 1 ? placed.width : before[n]!.crop!.width);
+    expect([i.name, i.gain, i.byHand]).toEqual([before[n]!.name, before[n]!.gain, n === 1]);
+  });
+  const seen = await openPhoto(new Uint8Array(await small[0]!.jpeg!.arrayBuffer()));
+  expect([seen.width, seen.height]).toEqual([360, 420]);
+  const found = (await local.analyser.analyse(seen)).face!;
+  expect(Math.abs(found.eyes.y / 420 - S.eyeLine)).toBeLessThan(0.012);
+  expect(Math.abs(found.headHeight / 420 - S.headSize)).toBeLessThan(0.02);
+  for (const fileType of ['raw', 'bmp'] as const) {
+    const file = await local.convert(small[0]!.jpeg!, { ...wide, fileType });
+    const card = await openPhoto(file);
+    expect([card.width, card.height]).toEqual([60, 70]);
+    expect(String.fromCharCode(file[0]!, file[1]!) === 'BM').toBe(fileType === 'bmp');
+    const c = canvas(60, 70).getContext('2d')!;
+    c.drawImage(card.source, 0, 0);
+    // The grey cutting line is exactly one pixel.
+    const at = (x: number) => c.getImageData(x, 5, 1, 1).data[0]!;
+    if (fileType === 'bmp') expect(Math.abs(at(0) - 200)).toBeLessThan(8);
+    if (fileType === 'bmp') expect(file.length).toBe(bmpSize(60, 70));
+  }
+  const text = Buffer.from(await (await s.zip('all')).blob.arrayBuffer()).toString('latin1');
+  for (const name of ['5-D/IMG_1.JPG', '5-D/iphone.jpg']) expect(text).toContain(name);
+  expect(text).not.toContain('A4_sheet');
+  s.update({ pixels: null });
+  const back = await latest(s);
+  expect(back[1]!.crop!.width).toBeCloseTo(placed.width, 6);
+  s.setCrop(hand.id, null);
+  expect(await bytes(await latest(s))).toEqual(large);
+}, 30_000);
+
+test('a card approved at one size is checked again when another size brings a new problem', async () => {
+  const s = open();
+  s.add([fixture('portrait-1.jpg')]);
+  const [item] = await latest(s);
+  const a = item!.analysis!;
+  // A frame against the left edge of the photo fits, until it gets wider.
+  s.setCrop(item!.id, { cx: a.width / 4, cy: a.height / 2, width: a.width / 2, angle: 0 });
+  const [narrow] = await latest(s);
+  expect(narrow!.flags).not.toContain('no-room');
+  expect(groupOf(narrow!)).toBe('ready');
+  s.update({ pixels: { width: 60, height: 70 } });
+  const [wide] = await latest(s);
+  expect(wide!.flags).toContain('no-room');
+  expect(groupOf(wide!)).toBe('check');
+}, 30_000);
+
 test('one photo that fails to redraw doesn’t stop the others or stay in the ZIP', async () => {
   const s = open({
     lanes: 2,
     process: (f, c) => local.process(f, c),
     preview: (f) => local.preview(f),
     sheet: (p, t, c) => local.sheet(p, t, c),
-    bmp: (j, d) => local.bmp(j, d),
+    convert: (j, t) => local.convert(j, t),
     render: async (f, o) => {
       if (f.name === 'bad.jpg') throw new Error('out of memory');
       return local.render(f, o);

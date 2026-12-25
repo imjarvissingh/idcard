@@ -204,4 +204,27 @@ test.skipIf(!existsSync(page))('the finished app saves a ZIP with the right name
   // What the Adjust screen showed is what the card got.
   expect(Math.abs(dark - shownDark)).toBeLessThan(6);
   expect(light(await loadImage(readFileSync(join(one, 'A4 sheets/7-A_A4_sheet_1.jpg'))))).toBeLessThan(light(lighter));
+
+  // And the same two at 60 × 70 pixels, as BMP and as JPG.
+  for (const [type, ending] of [['BMP', 'bmp'], ['Same as raw photos', 'jpg']] as const) {
+    saved = undefined;
+    fireEvent.click(button(/^Download 2/));
+    fireEvent.click(await screen.findByLabelText('60 × 70 pixels'));
+    fireEvent.click(await screen.findByLabelText(type));
+    await waitFor(() => expect(screen.getByText(`60 × 70 pixels, ${type === 'BMP' ? 'BMP' : 'JPG'}`)).toBeTruthy());
+    await waitFor(() => expect(button(/^Download all/).disabled).toBe(false), { timeout: 30_000 });
+    fireEvent.click(button(/^Download all/));
+    await waitFor(() => expect(saved).toBeTruthy(), { timeout: 20_000 });
+    expect(saved!.name).toMatch(/-60x70\.zip$/);
+    const tiny = join(dir, 'tiny-' + ending);
+    writeFileSync(tiny + '.zip', new Uint8Array(await saved!.blob.arrayBuffer()));
+    execFileSync('unzip', ['-q', tiny + '.zip', '-d', tiny]);
+    expect(existsSync(join(tiny, 'A4 sheets'))).toBe(false);
+    for (const name of ['7-A/01 मीरा राव', '7-A/02 =Dev']) {
+      const card = await loadImage(readFileSync(join(tiny, `${name}.${ending}`)));
+      expect([card.width, card.height]).toEqual([60, 70]);
+    }
+    // The photo made darker in Adjust is still the darker one.
+    expect(light(await loadImage(readFileSync(join(tiny, '7-A/02 =Dev.' + ending))))).toBeLessThan(light(now) - 20);
+  }
 }, 90_000);

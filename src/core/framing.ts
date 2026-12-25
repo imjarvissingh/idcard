@@ -16,6 +16,12 @@ export const cropHeight = (crop: Crop, s: CardSettings) => {
   return (crop.width * out.height) / out.width;
 };
 
+/** A frame in another card shape. It keeps its height, so the head size and eye line stay where staff put them. */
+export function reshapeCrop(crop: Crop, from: CardSettings, to: CardSettings): Crop {
+  const out = outputSize(to);
+  return { ...crop, width: (cropHeight(crop, from) * out.width) / out.height };
+}
+
 /** Photo point to card position, both axes 0..1. */
 export function toCard(p: Point, crop: Crop, s: CardSettings): Point {
   const r = rotate(p.x - crop.cx, p.y - crop.cy, -crop.angle);

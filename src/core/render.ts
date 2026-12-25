@@ -1,6 +1,6 @@
 import { cropHeight, toPhoto } from './framing';
 import { applyCurves, linearLight, photoCurves, tint, type Rgb } from './pixels';
-import { outputSize } from './settings';
+import { drawnAt, outputSize } from './settings';
 import type { CanvasFactory, CardSettings, Crop, Photo } from './types';
 
 const JPEG_QUALITY = 0.92;
@@ -112,7 +112,8 @@ export function drawCard(photo: Photo, o: RenderOptions, canvas: CanvasFactory):
   }
   if (o.settings.border) {
     ctx.strokeStyle = BORDER_COLOUR;
-    ctx.lineWidth = Math.max(1, Math.round(o.settings.dpi / 300));
+    // One pixel wide in the saved file, whatever size the card is drawn at.
+    ctx.lineWidth = o.settings.pixels ? drawnAt(o.settings) : Math.max(1, Math.round(o.settings.dpi / 300));
     ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, width - ctx.lineWidth, height - ctx.lineWidth);
   }
   return card;

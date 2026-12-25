@@ -55,8 +55,8 @@ export class WorkerPool implements Processor {
     return this.add<Uint8Array>({ kind: 'sheet', photos, text, settings });
   }
 
-  bmp(jpeg: Blob, dpi: number) {
-    return this.add<Uint8Array>({ kind: 'bmp', jpeg, dpi });
+  convert(jpeg: Blob, settings: CardSettings) {
+    return this.add<Uint8Array>({ kind: 'convert', jpeg, settings });
   }
 
   private add<T>(job: Job, first = false): Promise<T> {
@@ -105,7 +105,7 @@ export class WorkerPool implements Processor {
     const wasRunning = this.lanesList.includes(lane);
     this.lanesList = this.lanesList.filter((l) => l !== lane);
     const task = lane.task;
-    if (task && !task.retried && ['process', 'render', 'bmp'].includes(task.job.kind)) {
+    if (task && !task.retried && ['process', 'render', 'convert'].includes(task.job.kind)) {
       // Files and options are cloned, so a fresh worker can replay the same job.
       task.retried = true;
       this.queue.unshift(task);

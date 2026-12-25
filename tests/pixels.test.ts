@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { applyCurves, evenColours, evenGains, gainCurve, linearLight, photoCurves, readBackdrop, type Rgb } from '../src/core/pixels';
+import { applyCurves, evenColours, evenGains, gainCurve, linearLight, photoCurves, readBackdrop, type Rgb, reduce } from '../src/core/pixels';
 import { setJpegDpi } from '../src/core/render';
 import type { Backdrop } from '../src/core/types';
 
@@ -110,4 +110,14 @@ describe('evening out colour', () => {
     expect(evenColours([...classWith(), wall(0.6, orange, false), null]).slice(-2)).toEqual([undefined, undefined]);
     expect(evenColours([wall(0.6, cream), wall(0.6, cream), wall(0.6, orange)])).toEqual([undefined, undefined, undefined]);
   });
+});
+
+test('a small size in pixels averages each block, so a one pixel border stays one pixel', () => {
+  const px = new Uint8ClampedArray(12 * 6 * 4).fill(255);
+  // Left half black, except one white column in the second block.
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (x !== 4) px.set([0, 0, 0], (y * 12 + x) * 4);
+  const out = reduce(px, 12, 6, 4, 2);
+  expect([0, 1, 2, 3].map((x) => out[x * 4])).toEqual([0, 85, 255, 255]);
+  expect(out.length).toBe(4 * 2 * 4);
+  expect(() => reduce(px, 12, 6, 5, 2)).toThrow();
 });

@@ -24,6 +24,7 @@ account and no storage, and the page's own security policy blocks it from sendin
 - Matches a class list to photos in shooting order, with a preview and corrections for absences and repeats
 - Replaces a photo with a retake while keeping its student, class and position
 - Downloads one ZIP with class folders, the exact original file names by default (HEIC and PNG photos get .jpg), and a list of photos to check
+- Asks for the size at download: 35 x 45 mm (413 x 531 px), or **60 x 70 pixels** for software that needs it. The new shape is cropped again from the raw photo, never stretched, with the same head size and eye line. It has no print sheets, and isn't remembered for the next visit
 - Asks for the file type at download: **Same as raw photos** (JPG photos keep their exact names, PNG and HEIC photos come out as JPG), or **BMP** for ID card software (same names ending in .bmp, 24-bit, about 0.66 MB a photo). Print sheets stay JPG
 - Adds A4 print sheets for each class, 20 photos to a page with the file name under each
 
@@ -54,7 +55,7 @@ lasts until you clear the batch. Each class folder still matches separately. Tur
 5. Choose original names, admission numbers or roll numbers with names. Duplicate names receive a number in parentheses. ZIP paths and A4 captions use the resulting names. **Student files.csv** links exported cards to the class, student, original and current photo. Only exported photos are listed.
 6. Use **Replace photo** on a card for a retake. Check its new warnings. Adding more photos to a matched folder requires reviewing any new matches before download.
 
-Only card settings persist, except **Brightness**, which starts at 0 each time the page is opened. Clearing the batch removes the list. Keep the downloaded ZIP private because it contains student details.
+Only card settings persist, except **Brightness** and the 60 x 70 pixel size, which go back to 0 and 35 x 45 mm each time the page is opened. Clearing the batch removes the list. Keep the downloaded ZIP private because it contains student details.
 
 ## Run it
 

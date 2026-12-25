@@ -1,13 +1,7 @@
 import { useState } from 'preact/hooks';
-import { LIMITS, outputSize, SCHOOL_PRESET } from '../core/settings';
+import { isSize, LIMITS, outputSize, savedSize, SCHOOL_PRESET, SIZES } from '../core/settings';
 import { sheetGrid } from '../core/sheet';
 import type { CardSettings } from '../core/types';
-
-const SIZES = [
-  { id: 'school', label: '35 × 45 mm, school ID', w: 35, h: 45 },
-  { id: 'small', label: '25 × 35 mm, small', w: 25, h: 35 },
-  { id: 'square', label: '51 × 51 mm, square', w: 51, h: 51 },
-];
 
 interface Props {
   settings: CardSettings;
@@ -15,9 +9,11 @@ interface Props {
 }
 
 export function SettingsPanel({ settings: s, onChange }: Props) {
-  const match = SIZES.find((z) => z.w === s.widthMm && z.h === s.heightMm);
-  const [custom, setCustom] = useState(!match);
-  const size = outputSize(s);
+  const match = SIZES.find((z) => isSize(s, z));
+  const [typing, setCustom] = useState(!match);
+  // A size in pixels can also be picked at download, after staff typed one here.
+  const custom = !match || (typing && !s.pixels);
+  const size = savedSize(s);
   const same = (Object.keys(SCHOOL_PRESET) as (keyof CardSettings)[]).every((k) => s[k] === SCHOOL_PRESET[k]);
 
   return (
@@ -26,24 +22,24 @@ export function SettingsPanel({ settings: s, onChange }: Props) {
       <label class="field">
         <span>Photo size</span>
         <select
-          value={custom || !match ? 'custom' : match.id}
+          value={custom ? 'custom' : match!.id}
           onChange={(e) => {
             const pick = SIZES.find((z) => z.id === e.currentTarget.value);
             setCustom(!pick);
-            if (pick) onChange({ widthMm: pick.w, heightMm: pick.h });
+            onChange(pick ? pick.size : { pixels: null });
           }}
         >
           {SIZES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}
           <option value="custom">Other size</option>
         </select>
       </label>
-      {(custom || !match) && (
+      {custom && (
         <div class="pair">
           <NumberField label="Width, mm" value={s.widthMm} limits={LIMITS.mm} onChange={(widthMm) => onChange({ widthMm })} />
           <NumberField label="Height, mm" value={s.heightMm} limits={LIMITS.mm} onChange={(heightMm) => onChange({ heightMm })} />
         </div>
       )}
-      <NumberField label="Print quality, DPI" value={s.dpi} limits={LIMITS.dpi} onChange={(dpi) => onChange({ dpi })} />
+      {!s.pixels && <NumberField label="Print quality, DPI" value={s.dpi} limits={LIMITS.dpi} onChange={(dpi) => onChange({ dpi })} />}
       <p class="note">{size.width} × {size.height} pixels, {s.fileType === 'bmp' ? 'BMP' : 'JPG'}</p>
 
       <Share label="Head size" value={s.headSize} limits={LIMITS.headSize} onChange={(headSize) => onChange({ headSize })} />
@@ -122,7 +118,8 @@ function Tick(p: { label: string; note?: string; on: boolean; onChange(on: boole
 /** Shows where every head will sit, so a setting can be understood before any photo is added. */
 function FramePicture({ settings: s }: { settings: CardSettings }) {
   const w = 100;
-  const h = (100 * s.heightMm) / s.widthMm;
+  const { width, height } = outputSize(s);
+  const h = (100 * height) / width;
   const eyes = s.eyeLine * h;
   const head = s.headSize * h;
   const top = eyes - head * 0.49;
