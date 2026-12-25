@@ -304,8 +304,9 @@ export class Session {
     }
     const blob = await collect(makeZip(entries()));
     if (this.items === items && this.settings === settings) {
-      // A ready-only ZIP can leave manually adjusted crops behind.
-      this.downloaded = take.length === candidates.length;
+      // A ready-only ZIP can leave crops behind. A class board or a photo with no face has no crop to lose.
+      const saved = new Set(take);
+      this.downloaded ||= candidates.every((i) => saved.has(i) || groupOf(i) === 'no-crop');
     }
     this.changed();
     return { blob, count: take.length };

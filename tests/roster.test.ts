@@ -277,3 +277,23 @@ test('nested class directories cannot collide with sheets or reports', async () 
   expect(contents).toContain('Photos to check (2).csv');
   expect(contents).toContain('A4 sheets/Photos_A4_sheet_1 (2).jpg');
 });
+
+test('a photo with no face doesn’t keep the refresh warning on once every crop is exported', async () => {
+  const { session, processor } = setup();
+  const process = processor.process;
+  processor.process = async (file, settings) => {
+    const done = await process(file, settings);
+    return file.name === 'board.jpg' ? { jpeg: null, analysis: { ...done.analysis, face: null, faceCount: 0 } } : done;
+  };
+  session.add([pick('good.jpg'), pick('repeat.jpg'), pick('board.jpg')]);
+  expect((await session.zip('ready')).count).toBe(1);
+  expect(session.get().downloaded).toBe(false);
+  expect((await session.zip('all')).count).toBe(2);
+  expect(session.get().downloaded).toBe(true);
+  // Saving some of them again loses nothing. A new photo does need saving.
+  await session.zip('ready');
+  expect(session.get().downloaded).toBe(true);
+  session.add([pick('late.jpg')]);
+  await session.zip('ready');
+  expect(session.get().downloaded).toBe(false);
+});
